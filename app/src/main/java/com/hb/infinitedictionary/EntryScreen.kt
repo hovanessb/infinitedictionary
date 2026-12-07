@@ -80,6 +80,7 @@ fun EntryScreen(entry: Entry, trail: Trail, actions: EntryActions) {
                 }
             }
             Shelf(entry.byPartOfSpeech(), actions)
+            if (entry.examples.isNotEmpty()) InUse(entry.examples, actions.onWord)
             // The etymology always follows every definition.
             Origins(entry.orderedEtymologies(), actions)
             if (entry.phrases.isNotEmpty()) Phrases(entry.phrases, actions.onWord)
@@ -305,5 +306,28 @@ private fun Phrases(phrases: List<String>, onWord: (String) -> Unit) {
                 color = colors.onBackground,
             )
         }
+    }
+}
+
+/** Real sentences showing an idiom used figuratively, then literally for contrast. */
+@Composable
+private fun InUse(examples: List<UsageExample>, onWord: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 24.dp)) {
+        Text(stringResource(R.string.in_use), Modifier.padding(bottom = 6.dp).semantics { heading() },
+             style = type.headlineMedium, color = colors.onBackground)
+        examples.filter { it.figurative }.forEach {
+            LinkedText(it.sentence, type.bodyLarge.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
+                       colors.onBackground, onWord, Modifier.padding(vertical = 4.dp))
+        }
+        examples.firstOrNull { !it.figurative }?.let {
+            Text(stringResource(R.string.used_literally), Modifier.padding(top = 10.dp), style = type.bodySmall,
+                 color = colors.onSurfaceVariant)
+            LinkedText(it.sentence, type.bodyLarge.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
+                       colors.onSurfaceVariant, onWord, Modifier.padding(vertical = 4.dp))
+        }
+        Text(stringResource(R.string.in_use_source), Modifier.padding(top = 6.dp), style = type.bodySmall,
+             color = colors.onSurfaceVariant)
     }
 }

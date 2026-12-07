@@ -62,6 +62,12 @@ class DictionaryTest {
         assertTrue("break the ice" in dictionary.lookup("ice")!!.phrases)
     }
 
+    @Test fun idiomsHaveRealExamples() {
+        val examples = dictionary.lookup("break the ice")!!.examples
+        assertTrue(examples.any { it.figurative })
+        assertTrue(examples.all { it.sentence.contains("ice", ignoreCase = true) })
+    }
+
     @Test fun hostileInputIsHarmless() {
         for (query in listOf("'", "\"", "*", "%", "a OR", "NEAR", "-x", "(abc", "'; DROP TABLE word; --", "\u0000")) {
             dictionary.search(query)

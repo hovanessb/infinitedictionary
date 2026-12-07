@@ -3,7 +3,7 @@
     <string name="search_label">Search a word or definition</string>
     <string name="no_results">No words found</string>
     <string name="in_definitions">Found in definitions</string>
-    <string name="credits">Sources and licenses: Wiktionary, Open English WordNet, Princeton WordNet</string>
+    <string name="credits">Sources and licenses: Wiktionary, Open English WordNet, Princeton WordNet, MAGPIE</string>
     <string name="home_title">Infinite\nDictionary</string>
     <string name="home_note">%1$s English words, their parts of speech and where they come from. Everything stays on this device.</string>
     <string name="etymology">Etymology</string>
@@ -25,4 +25,7 @@
     <string name="show_history">Show earlier days</string>
     <string name="hide_history">Hide earlier days</string>
     <string name="history_row">%1$s: %2$d words, %3$d definitions, %4$d derivations</string>
+    <string name="in_use">In use</string>
+    <string name="used_literally">Used literally</string>
+    <string name="in_use_source">Sentences from the MAGPIE corpus (CC BY 4.0), from the British National Corpus</string>
 </resources>

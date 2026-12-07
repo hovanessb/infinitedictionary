@@ -74,6 +74,7 @@ adb shell am instrument -w com.hb.infinitedictionary.test/androidx.test.runner.A
 |---|---|
 | [Wiktionary](https://en.wiktionary.org), via the [kaikki.org](https://kaikki.org) English extract | CC BY-SA 4.0 |
 | [Open English WordNet](https://github.com/globalwordnet/english-wordnet) 2025, based on Princeton WordNet 3.1 | CC BY 4.0, WordNet License |
+| [MAGPIE](https://github.com/hslh/magpie-corpus) idiom corpus (sentences from the British National Corpus) | CC BY 4.0; BNC terms apply to the sentences |
 | [Gentium Book Plus](https://software.sil.org/gentium/) typeface | SIL Open Font License 1.1 |
 | Gemma 4 E2B and EmbeddingGemma 2 models (LiteRT-LM builds) | Apache 2.0 |
 

@@ -26,6 +26,7 @@ class VerifyTest(unittest.TestCase):
         db.executescript("""CREATE TABLE word(id INTEGER PRIMARY KEY, word TEXT); CREATE TABLE form(norm TEXT);
             CREATE TABLE etymology(text TEXT, steps TEXT); CREATE TABLE meaning(plain TEXT, definition TEXT, labels TEXT,
             example TEXT, synonyms TEXT); CREATE TABLE meaning_source(definition TEXT, example TEXT);
+            CREATE TABLE phrase_example(sentence TEXT);
             CREATE VIRTUAL TABLE meaning_fts USING fts4(content="", text, tokenize=porter);""")
         db.execute("INSERT INTO word VALUES(1, 'light')")
         db.execute("INSERT INTO meaning(definition) VALUES(?)", (text,))
@@ -79,6 +80,33 @@ class PhraseLinkTest(unittest.TestCase):
     def test_words_link_case_and_accent_insensitively(self):
         from build_full_dictionary import phrase_links
         self.assertIn((1, 2), list(phrase_links({"cafe": 1, "Café au lait": 2})))
+
+
+
+class MagpieTest(unittest.TestCase):
+    def row(self, idiom, sentence, label="i", confidence=1.0, variant="identical"):
+        return {"idiom": idiom, "label": label, "confidence": confidence, "variant_type": variant,
+                "context": ["Before .", "Also before .", sentence, "After .", "Also after ."]}
+
+    def test_tokenized_sentences_read_naturally(self):
+        from build_full_dictionary import detokenize
+        self.assertEqual("She helps break the ice when I am interviewing.",
+                         detokenize("She helps break the ice when I am interviewing ."))
+        self.assertEqual('He said, "don\'t" (twice).', detokenize("He said , \" do n't \" ( twice ) ."))
+
+    def test_picks_short_figurative_examples_and_one_literal(self):
+        from build_full_dictionary import magpie_examples
+        rows = [self.row("break the ice", f"Sentence {n} breaks the ice well enough here .") for n in range(5)]
+        rows.append(self.row("break the ice", "They had to break the ice on the pond .", label="l"))
+        rows.append(self.row("break the ice", "Unsure .", confidence=0.5))
+        picked = magpie_examples(rows, {"break the ice": 4})
+        self.assertEqual(3, sum(1 for _, _, figurative in picked if figurative))
+        self.assertIn((4, "They had to break the ice on the pond.", 0), picked)
+
+    def test_excluded_subject_and_unknown_idioms_are_skipped(self):
+        from build_full_dictionary import magpie_examples
+        rows = [self.row("break the ice", "Scientology courses break the ice ."), self.row("not in dictionary", "Fine .")]
+        self.assertEqual([], magpie_examples(rows, {"break the ice": 4}))
 
 
 if __name__ == "__main__":

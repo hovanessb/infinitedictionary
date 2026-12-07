@@ -28,7 +28,9 @@ data class Entry(
     val meanings: List<Meaning>,
     val etymologies: List<Etymology>,
     val phrases: List<String> = emptyList(),
+    val examples: List<UsageExample> = emptyList(),
 )
+data class UsageExample(val sentence: String, val figurative: Boolean)
 data class WordSummary(val word: String, val partsOfSpeech: List<String>, val gloss: String)
 data class SearchResults(val words: List<WordSummary> = emptyList(), val meanings: List<WordSummary> = emptyList())
 
@@ -127,7 +129,11 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
                ORDER BY p.priority DESC, p.norm LIMIT $PHRASE_LIMIT""",
             arrayOf(wordId.toString()),
         ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
-        return Entry(word, ipa, meanings, etymologies, phrases)
+        val examples = db.rawQuery(
+            "SELECT sentence, figurative FROM phrase_example WHERE word_id = ? ORDER BY figurative DESC, length(sentence)",
+            arrayOf(wordId.toString()),
+        ).use { c -> buildList { while (c.moveToNext()) add(UsageExample(c.getString(0), c.getInt(1) == 1)) } }
+        return Entry(word, ipa, meanings, etymologies, phrases, examples)
     }
 
     /** The entry a tapped word leads to: the exact spelling, then any capitalization, then its base form (ran -> run). */

@@ -36,6 +36,7 @@ DEFAULTS = {
     "wordnet": f"{HOME}/android-dev/downloads/oewn-2025/wordnet.db",
     "gemma": f"{HOME}/android-dev/models/gemma-4-E2B-it.litertlm",
     "embedder": f"{HOME}/android-dev/models/embeddinggemma-2-text-270m.litertlm",
+    "magpie": f"{HOME}/android-dev/downloads/magpie/MAGPIE_filtered_split_random.jsonl",
     "work": f"{HOME}/android-dev/work",
 }
 DIMENSIONS = 256
@@ -535,6 +536,38 @@ def phrase_links(word_ids):
                 yield by_norm[part], pid
 
 
+def detokenize(text):
+    """MAGPIE sentences are tokenized ("comfort ."); put them back into ordinary prose."""
+    text = re.sub(r" ([.,;:!?%)\]}])", r"\1", text)
+    text = re.sub(r"([(\[{]) ", r"\1", text)
+    text = re.sub(r" (n't|'s|'re|'ve|'ll|'d|'m)\b", r"\1", text)
+    text = re.sub(r'" (.*?) "', r'"\1"', text)
+    return text.strip()
+
+
+MAGPIE_FIGURATIVE, MAGPIE_LITERAL, MAGPIE_MAX_CHARS = 3, 1, 200
+
+
+def magpie_examples(rows, word_ids):
+    """(word_id, sentence, figurative) for idioms in the dictionary: up to three figurative uses and one literal use,
+    shortest first, only from sentences the annotators agreed on."""
+    by_idiom = {}
+    for row in rows:
+        wid = word_ids.get(row["idiom"])
+        if wid is None or row["label"] not in ("i", "l") or row["confidence"] < 0.9:
+            continue
+        context = row["context"]
+        sentence = detokenize(context[len(context) // 2])
+        if len(sentence) > MAGPIE_MAX_CHARS or mentions(sentence):
+            continue
+        by_idiom.setdefault((wid, row["label"] == "i"), set()).add(sentence)
+    picked = []
+    for (wid, figurative), sentences in sorted(by_idiom.items()):
+        limit = MAGPIE_FIGURATIVE if figurative else MAGPIE_LITERAL
+        picked += [(wid, s, int(figurative)) for s in sorted(sentences, key=lambda s: (len(s), s))[:limit]]
+    return picked
+
+
 def clean_etymology(text, word):
     """Drop Wiktionary's "Etymology tree" block, which ends with a line naming the English word itself."""
     if not text or not text.startswith("Etymology tree"):
@@ -569,6 +602,8 @@ def stage_assemble(db, args):
         labels TEXT, example TEXT);
     CREATE INDEX meaning_source_meaning ON meaning_source(meaning_id);
     CREATE TABLE phrase(word_id INTEGER NOT NULL, phrase_id INTEGER NOT NULL, PRIMARY KEY(word_id, phrase_id)) WITHOUT ROWID;
+    CREATE TABLE phrase_example(word_id INTEGER NOT NULL, sentence TEXT NOT NULL, figurative INTEGER NOT NULL);
+    CREATE INDEX phrase_example_word ON phrase_example(word_id);
     CREATE TABLE meaning_vec(meaning_id INTEGER PRIMARY KEY, v BLOB NOT NULL);
     CREATE VIRTUAL TABLE meaning_fts USING fts4(content="", text, tokenize=porter);
     """)
@@ -579,6 +614,11 @@ def stage_assemble(db, args):
         words[word] = out.execute("INSERT INTO word(word, norm, ipa, priority) VALUES(?,?,?,?)",
                                   (word, normalize(word), ipa[0] if ipa else None, priority)).lastrowid
     out.executemany("INSERT OR IGNORE INTO phrase VALUES(?, ?)", phrase_links(words))
+    if os.path.exists(args.magpie):
+        with open(args.magpie, encoding="utf-8") as f:
+            examples = magpie_examples((json.loads(line) for line in f), words)
+        out.executemany("INSERT INTO phrase_example VALUES(?, ?, ?)", examples)
+        print(f"MAGPIE: {len(examples)} example sentences for {len({e[0] for e in examples})} idioms")
     for norm, word in db.execute("SELECT norm, word FROM form"):
         if word in words and norm != normalize(word):
             out.execute("INSERT OR IGNORE INTO form VALUES(?, ?)", (norm, words[word]))
@@ -633,7 +673,8 @@ def stage_assemble(db, args):
     out.executemany("INSERT INTO meta VALUES(?, ?)", [
         ("schema_version", str(SCHEMA_VERSION)), ("built", stamp), ("vector", f"{DIMENSIONS} dims, uint8 = round(x*127)+128"),
         ("sources", "Wiktionary English extract via kaikki.org (CC BY-SA 4.0); Open English WordNet 2025 (CC BY 4.0) "
-                    "and Princeton WordNet 3.1 (WordNet License)"),
+                    "and Princeton WordNet 3.1 (WordNet License); MAGPIE corpus example sentences (CC BY 4.0), "
+                    "drawn from the British National Corpus"),
         ("plain_definitions", "written by Gemma 4 E2B and checked automatically; may be wrong")])
     out.commit()
     out.execute("INSERT INTO meaning_fts(meaning_fts) VALUES('optimize')")
@@ -662,7 +703,7 @@ def verify(out):
                                  ).fetchone()[0]:
         sys.exit("integrity check failed: the search index returns nothing")
     text_columns = [("word", "word"), ("form", "norm"), ("etymology", "text"), ("etymology", "steps"), ("meaning", "plain"),
-                    ("meaning", "definition"), ("meaning_source", "definition"), ("meaning_source", "example"), ("meaning", "labels"), ("meaning", "example"), ("meaning", "synonyms")]
+                    ("meaning", "definition"), ("meaning_source", "definition"), ("phrase_example", "sentence"), ("meaning_source", "example"), ("meaning", "labels"), ("meaning", "example"), ("meaning", "synonyms")]
     for table, column in text_columns:
         for (value,) in out.execute(f"SELECT {column} FROM {table} WHERE {column} IS NOT NULL"):
             if mentions(value):
@@ -701,7 +742,7 @@ def main():
         args.limit = args.limit or 3000
     os.makedirs(args.work, exist_ok=True)
     args.output = args.output or os.path.join(args.work, "dictionary.db")
-    for need in ("wiktionary", "wordnet", "gemma", "embedder"):
+    for need in ("wiktionary", "wordnet", "gemma", "embedder"):  # MAGPIE is optional
         if not os.path.exists(getattr(args, need)):
             sys.exit(f"missing {need}: {getattr(args, need)}")
     os.environ.setdefault("GLOG_minloglevel", "2")  # quiet the runtime's harmless warnings

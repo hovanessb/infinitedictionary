@@ -71,7 +71,7 @@ fun HomeScreen(wordCount: Long, log: ReadingLog) {
 private fun Licenses() {
     val context = LocalContext.current
     val text = remember {
-        listOf("wiktionary-license.txt", "wordnet-license.txt", "gentium-license.txt").joinToString("\n\n") { name ->
+        listOf("wiktionary-license.txt", "wordnet-license.txt", "magpie-license.txt", "gentium-license.txt").joinToString("\n\n") { name ->
             context.assets.open(name).bufferedReader().use { it.readText() }
         }
     }

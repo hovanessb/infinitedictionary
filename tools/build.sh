@@ -30,6 +30,7 @@ INPUTS=(
   "Open English WordNet 2025 (CC BY 4.0)|https://github.com/globalwordnet/english-wordnet/releases/download/2025-edition/english-wordnet-2025.xml.gz|9ca6d1dcb75f822fdd66617f7d9da48142ace38dd544d6ad5e2feca1674ad3fe|downloads/oewn-2025/english-wordnet-2025.xml.gz"
   "Gemma 4 E2B, CPU/GPU build (Apache 2.0)|$HF_GEMMA/gemma-4-E2B-it.litertlm|181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c|models/gemma-4-E2B-it.litertlm"
   "EmbeddingGemma 2 text 270M, CPU/GPU build (Apache 2.0)|$HF_EMBED/embeddinggemma-2-text-270m.litertlm|2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb|models/embeddinggemma-2-text-270m.litertlm"
+  "MAGPIE idiom corpus (CC BY 4.0; sentences from the British National Corpus)|https://raw.githubusercontent.com/hslh/magpie-corpus/7fa677b82b9a772dfa54bbdd0fb414412d73db3b/MAGPIE_filtered_split_random.jsonl|c08744eb74c7f435117bf31bf1ed3f9ff3a7d92e67ed152d28319c582331959b|downloads/magpie/MAGPIE_filtered_split_random.jsonl"
 )
 # Used on the phone, not by the build. Fetched with --phone-models.
 PHONE_MODELS=(
@@ -151,6 +152,7 @@ fi
 run=("$VENV/bin/python" -u -B "$TOOLS/build_full_dictionary.py"
      --wiktionary "$DL/wiktionary/kaikki.org-dictionary-English.jsonl" --wordnet "$WORDNET_DB"
      --gemma "$MODELS/gemma-4-E2B-it.litertlm" --embedder "$MODELS/embeddinggemma-2-text-270m.litertlm"
+     --magpie "$DL/magpie/MAGPIE_filtered_split_random.jsonl"
      --work "$DATA/work" "${build_args[@]}")
 if command -v systemd-inhibit >/dev/null; then  # keep the computer awake while it runs
   run=(systemd-inhibit --what=sleep:idle --who="dictionary build" --why="building the dictionary database" "${run[@]}")
