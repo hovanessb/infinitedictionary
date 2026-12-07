@@ -50,6 +50,18 @@ class DictionaryTest {
         assertEquals(null, dictionary.lookup("Scientology"))
     }
 
+    @Test fun tappedWordsLeadToTheirEntry() {
+        assertEquals("run", dictionary.resolve("ran"))
+        assertEquals("goose", dictionary.resolve("geese"))
+        assertEquals("light", dictionary.resolve("Light"))
+        assertEquals(null, dictionary.resolve("qqqzzz"))
+    }
+
+    @Test fun entriesListTheirIdioms() {
+        assertTrue("kick the bucket" in dictionary.lookup("bucket")!!.phrases)
+        assertTrue("break the ice" in dictionary.lookup("ice")!!.phrases)
+    }
+
     @Test fun hostileInputIsHarmless() {
         for (query in listOf("'", "\"", "*", "%", "a OR", "NEAR", "-x", "(abc", "'; DROP TABLE word; --", "\u0000")) {
             dictionary.search(query)

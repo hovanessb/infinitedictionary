@@ -23,6 +23,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,6 +37,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -49,10 +55,19 @@ private val Cloth = RoundedCornerShape(4.dp)
 private const val SIDE_SPINES_MAX = 4 // beyond this, the spines move to a shelf above the open one
 private const val SYNONYMS_SHOWN = 6
 
+/** What the entry reports back: words tapped, and what was read, for the daily counts. */
+class EntryActions(
+    val onWord: (String) -> Unit,
+    val onCrumb: (Int) -> Unit,
+    val onDefinitionsShown: (Int) -> Unit,
+    val onDerivationsShown: (Int) -> Unit,
+)
+
 @Composable
-fun EntryScreen(entry: Entry) {
+fun EntryScreen(entry: Entry, trail: Trail, actions: EntryActions) {
     key(entry.word) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            if (trail.words.size > 1) Breadcrumbs(trail, actions.onCrumb)
             Column(Modifier.padding(start = 22.dp, top = 28.dp, end = 22.dp, bottom = 14.dp)) {
                 Text(
                     entry.word,
@@ -64,9 +79,10 @@ fun EntryScreen(entry: Entry) {
                     Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Shelf(entry.byPartOfSpeech())
+            Shelf(entry.byPartOfSpeech(), actions)
             // The etymology always follows every definition.
-            Origins(entry.orderedEtymologies())
+            Origins(entry.orderedEtymologies(), actions)
+            if (entry.phrases.isNotEmpty()) Phrases(entry.phrases, actions.onWord)
             Text(
                 stringResource(R.string.plain_notice),
                 Modifier.padding(start = 22.dp, end = 22.dp, bottom = 24.dp),
@@ -79,8 +95,12 @@ fun EntryScreen(entry: Entry) {
 
 /** One spine for each part of speech. The open one shows all of its meanings. */
 @Composable
-private fun Shelf(groups: List<Pair<String, List<Meaning>>>) {
+private fun Shelf(groups: List<Pair<String, List<Meaning>>>, actions: EntryActions) {
     var open by rememberSaveable { mutableIntStateOf(0) }
+    val counted = remember { mutableSetOf<Int>() }
+    LaunchedEffect(open) {  // each part of speech counts once per visit, when it is opened
+        if (counted.add(open)) actions.onDefinitionsShown(groups.getOrNull(open)?.second?.size ?: 0)
+    }
     if (groups.size <= SIDE_SPINES_MAX) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp).animateContentSize().height(IntrinsicSize.Min),
@@ -88,7 +108,7 @@ private fun Shelf(groups: List<Pair<String, List<Meaning>>>) {
         ) {
             groups.forEachIndexed { index, (pos, meanings) ->
                 if (index == open) {
-                    Leaf(pos, meanings, Modifier.weight(1f).fillMaxHeight())
+                    Leaf(pos, meanings, actions.onWord, Modifier.weight(1f).fillMaxHeight())
                 } else {
                     Spine(pos, Modifier.width(48.dp).fillMaxHeight().heightIn(min = 172.dp)) { open = index }
                 }
@@ -106,7 +126,7 @@ private fun Shelf(groups: List<Pair<String, List<Meaning>>>) {
             }
         }
         val (pos, meanings) = groups[open.coerceIn(groups.indices)]
-        Leaf(pos, meanings, Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp).animateContentSize())
+        Leaf(pos, meanings, actions.onWord, Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp).animateContentSize())
     }
 }
 
@@ -129,18 +149,18 @@ private fun Spine(pos: String, modifier: Modifier, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun Leaf(pos: String, meanings: List<Meaning>, modifier: Modifier) {
+private fun Leaf(pos: String, meanings: List<Meaning>, onWord: (String) -> Unit, modifier: Modifier) {
     Column(modifier.heightIn(min = 172.dp).background(clothFor(pos), Cloth).padding(16.dp)) {
         Text(pos, Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.85f))
         meanings.forEachIndexed { index, meaning ->
-            MeaningRow(if (meanings.size > 1) "${index + 1}." else null, meaning)
+            MeaningRow(if (meanings.size > 1) "${index + 1}." else null, meaning, onWord)
         }
     }
 }
 
 /** The plain definition first; the dictionaries' own wording is one tap away. */
 @Composable
-private fun MeaningRow(number: String?, meaning: Meaning) {
+private fun MeaningRow(number: String?, meaning: Meaning, onWord: (String) -> Unit) {
     val type = MaterialTheme.typography
     val faded = Color.White.copy(alpha = 0.82f)
     var showSources by rememberSaveable(meaning.definition) { mutableStateOf(false) }
@@ -149,8 +169,8 @@ private fun MeaningRow(number: String?, meaning: Meaning) {
         if (number != null) Text(number, Modifier.width(28.dp), style = type.bodyLarge, color = Color.White)
         Column(Modifier.weight(1f)) {
             meaning.labels?.let { Text(it, style = type.labelLarge, color = faded) }
-            Text(meaning.plain ?: meaning.definition, style = type.bodyLarge, color = Color.White)
-            meaning.example?.let { Text(it, Modifier.padding(top = 2.dp), style = type.labelLarge, color = faded) }
+            LinkedText(meaning.plain ?: meaning.definition, type.bodyLarge, Color.White, onWord)
+            meaning.example?.let { LinkedText(it, type.labelLarge, faded, onWord, Modifier.padding(top = 2.dp)) }
             if (meaning.synonyms.isNotEmpty()) {
                 Text(
                     stringResource(R.string.synonyms, meaning.synonyms.take(SYNONYMS_SHOWN).joinToString()),
@@ -169,7 +189,7 @@ private fun MeaningRow(number: String?, meaning: Meaning) {
                 if (showSources) {
                     hidden.forEach { source ->
                         Text(stringResource(sourceName(source.source)), style = type.bodySmall, color = faded)
-                        Text(source.definition, Modifier.padding(bottom = 4.dp), style = type.bodyMedium, color = Color.White)
+                        LinkedText(source.definition, type.bodyMedium, Color.White, onWord, Modifier.padding(bottom = 4.dp))
                     }
                 }
             }
@@ -183,10 +203,19 @@ private fun sourceName(source: String) = when (source) {
 }
 
 @Composable
-private fun Origins(etymologies: List<Etymology>) {
+private fun Origins(etymologies: List<Etymology>, actions: EntryActions) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 24.dp)) {
+    val windowHeight = LocalWindowInfo.current.containerSize.height
+    val counted = remember { booleanArrayOf(false) }
+    // Derivations count once per visit, when the etymology scrolls into view.
+    val whenSeen = Modifier.onGloballyPositioned {
+        if (!counted[0] && etymologies.isNotEmpty() && it.boundsInWindow().top < windowHeight * 0.85f) {
+            counted[0] = true
+            actions.onDerivationsShown(etymologies.size)
+        }
+    }
+    Column(Modifier.fillMaxWidth().then(whenSeen).padding(horizontal = 22.dp, vertical = 24.dp)) {
         Text(
             stringResource(R.string.etymology),
             Modifier.padding(bottom = 10.dp).semantics { heading() },
@@ -201,7 +230,7 @@ private fun Origins(etymologies: List<Etymology>) {
             if (etymologies.size > 1) Text("${index + 1}.", style = type.titleMedium, color = colors.onBackground)
             etymology.steps.forEachIndexed { i, step -> DescentStep(step, isLast = i == etymology.steps.lastIndex) }
             etymology.text?.let {
-                Text(it, Modifier.padding(top = 10.dp, bottom = 16.dp), style = type.bodyMedium, color = colors.onBackground)
+                LinkedText(it, type.bodyMedium, colors.onBackground, actions.onWord, Modifier.padding(top = 10.dp, bottom = 16.dp))
             }
         }
         Text(stringResource(R.string.etymology_source), style = type.bodySmall, color = colors.onSurfaceVariant)
@@ -234,5 +263,47 @@ private fun DescentStep(step: EtymologyStep, isLast: Boolean) {
     ) {
         Text(step.form, style = type.titleMedium, color = colors.onBackground)
         Text(step.note, style = type.bodySmall, color = colors.onSurfaceVariant)
+    }
+}
+
+/** The words followed to get here. Tap one to go back to it. */
+@Composable
+private fun Breadcrumbs(trail: Trail, onCrumb: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState(Int.MAX_VALUE)).padding(start = 22.dp, end = 22.dp, top = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        trail.words.forEachIndexed { index, word ->
+            val current = index == trail.words.lastIndex
+            Text(
+                word,
+                (if (current) Modifier else Modifier.clickable(role = Role.Button) { onCrumb(index) }).padding(vertical = 8.dp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (current) FontWeight.Bold else FontWeight.Normal),
+                color = if (current) colors.onBackground else colors.onSurfaceVariant,
+            )
+            if (!current) Text("  ›  ", style = MaterialTheme.typography.bodyMedium, color = colors.outline)
+        }
+    }
+}
+
+@Composable
+private fun Phrases(phrases: List<String>, onWord: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 24.dp)) {
+        Text(
+            stringResource(R.string.phrases),
+            Modifier.padding(bottom = 6.dp).semantics { heading() },
+            style = MaterialTheme.typography.headlineMedium,
+            color = colors.onBackground,
+        )
+        phrases.forEach { phrase ->
+            Text(
+                phrase,
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { onWord(phrase) }.padding(vertical = 8.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.onBackground,
+            )
+        }
     }
 }

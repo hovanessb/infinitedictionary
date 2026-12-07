@@ -19,6 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -27,11 +29,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import android.widget.Toast
 import kotlinx.coroutines.withContext
 
 private sealed interface Loaded {
@@ -46,7 +51,13 @@ fun DictionaryScreen() {
     val focus = LocalFocusManager.current
     var loaded by remember { mutableStateOf<Loaded>(Loaded.Waiting) }
     var query by rememberSaveable { mutableStateOf("") }
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var trail by rememberSaveable(stateSaver = listSaver<Trail, String>({ it.words }, { Trail(it) })) {
+        mutableStateOf(Trail())
+    }
+    val selected = trail.current
+    val scope = rememberCoroutineScope()
+    val log = remember { ReadingLog.get(context) }
+    val resources = LocalResources.current
     var results by remember { mutableStateOf<SearchResults?>(null) }
     var entry by remember { mutableStateOf<Entry?>(null) }
 
@@ -62,11 +73,25 @@ fun DictionaryScreen() {
         results = found.takeIf { query.isNotBlank() }
     }
     LaunchedEffect(selected, dictionary) {
-        entry = if (dictionary == null) null else selected?.let { withContext(Dispatchers.IO) { dictionary.lookup(it) } }
+        entry = if (dictionary == null) null else selected?.let {
+            withContext(Dispatchers.IO) { dictionary.lookup(it)?.also { log.wordLookedUp() } }
+        }
     }
     BackHandler(enabled = selected != null || query.isNotEmpty()) {
-        if (selected != null) selected = null else query = ""
+        if (selected != null) trail = trail.back() else query = ""
     }
+    val actions = EntryActions(
+        onWord = { tapped ->
+            scope.launch {
+                val found = dictionary?.let { d -> withContext(Dispatchers.IO) { d.resolve(tapped) } }
+                if (found != null) trail = trail.follow(found)
+                else Toast.makeText(context, resources.getString(R.string.no_entry_for, tapped), Toast.LENGTH_SHORT).show()
+            }
+        },
+        onCrumb = { trail = trail.jumpTo(it) },
+        onDefinitionsShown = { n -> scope.launch(Dispatchers.IO) { log.definitionsRead(n) } },
+        onDerivationsShown = { n -> scope.launch(Dispatchers.IO) { log.derivationsRead(n) } },
+    )
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -74,10 +99,10 @@ fun DictionaryScreen() {
             when {
                 loaded == Loaded.Missing -> MissingDictionary()
                 dictionary == null -> Unit
-                selected != null -> entry?.let { EntryScreen(it) }
-                query.isBlank() -> HomeScreen(dictionary.wordCount)
+                selected != null -> entry?.let { EntryScreen(it, trail, actions) }
+                query.isBlank() -> HomeScreen(dictionary.wordCount, log)
                 shown != null -> ResultsScreen(shown) {
-                    selected = it
+                    trail = trail.start(it)
                     focus.clearFocus() // put the keyboard away so the whole entry shows
                 }
             }
@@ -85,7 +110,7 @@ fun DictionaryScreen() {
         if (dictionary != null) {
             SearchBar(query) {
                 query = it
-                selected = null
+                trail = Trail()
             }
         }
     }

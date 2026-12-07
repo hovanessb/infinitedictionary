@@ -17,6 +17,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,7 +36,7 @@ import androidx.compose.ui.unit.dp
 private val shelfOrder = listOf("noun", "verb", "adjective", "adverb", "pronoun", "preposition", "conjunction", "interjection")
 
 @Composable
-fun HomeScreen(wordCount: Long) {
+fun HomeScreen(wordCount: Long, log: ReadingLog) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     var showLicenses by rememberSaveable { mutableStateOf(false) }
@@ -52,6 +59,7 @@ fun HomeScreen(wordCount: Long) {
             style = type.bodyLarge,
             color = colors.onSurfaceVariant,
         )
+        ReadingCounts(log)
         TextButton(onClick = { showLicenses = !showLicenses }, Modifier.padding(top = 20.dp)) {
             Text(stringResource(R.string.credits), style = type.bodySmall, color = colors.onSurfaceVariant)
         }
@@ -68,4 +76,52 @@ private fun Licenses() {
         }
     }
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground)
+}
+
+/** Today's counts, and earlier days on request. */
+@Composable
+private fun ReadingCounts(log: ReadingLog) {
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val history by produceState(emptyList<DayCounts>()) { value = withContext(Dispatchers.IO) { log.history() } }
+    val today = todayFrom(history)
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.padding(top = 28.dp)) {
+        Text(stringResource(R.string.today), Modifier.semantics { heading() }, style = type.headlineMedium, color = colors.onBackground)
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Count(today.words, stringResource(R.string.words_looked_up))
+            Count(today.definitions, stringResource(R.string.definitions_read))
+            Count(today.derivations, stringResource(R.string.derivations_read))
+        }
+        val earlier = history.filter { it.day != today.day }
+        if (earlier.isNotEmpty()) {
+            TextButton(onClick = { showHistory = !showHistory }) {
+                Text(stringResource(if (showHistory) R.string.hide_history else R.string.show_history), style = type.bodySmall)
+            }
+            if (showHistory) {
+                val format = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                earlier.forEach {
+                    Text(
+                        stringResource(R.string.history_row, it.day.format(format), it.words, it.definitions, it.derivations),
+                        Modifier.padding(vertical = 3.dp),
+                        style = type.bodyMedium,
+                        color = colors.onBackground,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun todayFrom(history: List<DayCounts>): DayCounts {
+    val day = java.time.LocalDate.now()
+    return history.firstOrNull { it.day == day } ?: DayCounts(day)
+}
+
+@Composable
+private fun Count(value: Int, label: String) {
+    Column {
+        Text("%,d".format(value), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

@@ -57,17 +57,36 @@ def family_stem(word):
     return w[: max(4, len(w) - 3)] if len(w) > 5 else w
 
 
+# Words too common to make a definition circular when a multi-word headword contains them.
+FUNCTION_WORDS = set("""a an the of in on at to for from by with as and or nor but not no is are was were be been am
+it its it's they them their there this that these those you your yours he she his her him we our us i me my
+can can't cannot will won't would should could may might must shall do does did has have had one ones some any
+all every each more most less than then when what who whom whose which where why how up down out off over own
+way so too very just only also""".split())
+
+
+def circular(headword, words):
+    """A single word: its family may not appear. A multi-word headword: reusing most of its meaningful words is
+    circular, but sharing one ("a person who pretends to be a friend" for "false friend") is not."""
+    parts = [p for p in WORD.findall(headword.lower())]
+    if len(parts) == 1:
+        stem = family_stem(parts[0])
+        return len(stem) >= 3 and any(w.startswith(stem) for w in words)
+    content = [p for p in parts if p not in FUNCTION_WORDS and len(p) >= 3]
+    if not content:
+        return False
+    reused = [p for p in content if any(w.startswith(family_stem(p)) for w in words if w not in FUNCTION_WORDS)]
+    return len(reused) * 2 > len(content) or (len(content) == 1 and reused)
+
+
 def problems(word, synonyms, plain, vocabulary):
     found = []
     text = plain.lower()
     words = WORD.findall(text)
     if not words:
         return ["empty"]
-    for part in word.lower().split():
-        stem = family_stem(part)
-        if len(stem) >= 3 and any(w.startswith(stem) for w in words):
-            found.append("uses the headword or its family")
-            break
+    if circular(word, words):
+        found.append("uses the headword or its family")
     for s in synonyms:
         if re.search(rf"(?<![a-z]){re.escape(s.lower())}(?![a-z])", text):
             found.append(f"uses synonym '{s}'")

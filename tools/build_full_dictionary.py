@@ -475,6 +475,36 @@ def stage_plain(db, args):
     db.commit()
 
 
+def recheck_plain(db, args):
+    """Apply the current checks to rewrites already written, without asking Gemma again. Fast."""
+    vocabulary = vocabulary_of(db)
+    rows = db.execute("SELECT meaning, text, similarity FROM plain WHERE accepted = 0").fetchall()
+    now_ok = 0
+    for meaning, text, similarity in progress(rows, desc="recheck rejected", unit=" meanings"):
+        word, _, _, _ = representative(db, meaning)
+        synonyms = sorted({w for (j,) in db.execute(
+            "SELECT s.synonyms FROM meaning_of m JOIN sense s ON s.id = m.sense_id WHERE m.meaning = ?", (meaning,))
+            for w in json.loads(j or "[]")})
+        issues = plain_lib.problems(word, synonyms, text or "", vocabulary)
+        if similarity is not None and similarity < args.min_similarity:
+            issues.append(f"meaning drifted ({similarity:.2f})")
+        if not issues:
+            now_ok += 1
+        db.execute("UPDATE plain SET problems = ?, accepted = ? WHERE meaning = ?", ("; ".join(issues), int(not issues), meaning))
+    db.commit()
+    print(f"recheck: {now_ok} of {len(rows)} rejected rewrites pass the current checks")
+
+
+def forget_rejected(db, which):
+    """Let the plain stage rewrite rejected meanings again: all of them, or only multi-word headwords."""
+    condition = "" if which == "all" else "AND e.word LIKE '% %'"
+    n = db.execute(f"""DELETE FROM plain WHERE accepted = 0 AND meaning IN (
+        SELECT m.meaning FROM meaning_of m JOIN sense s ON s.id = m.sense_id JOIN entry e ON e.id = s.entry_id
+        WHERE 1 {condition})""").rowcount
+    db.commit()
+    print(f"cleared {n} rejected rewrites; the plain stage will write them again")
+
+
 def vocabulary_of(db, size=3000):
     import collections
     counts = collections.Counter()
@@ -484,6 +514,26 @@ def vocabulary_of(db, size=3000):
 
 
 # ---------------------------------------------------------------- assemble
+
+def phrase_links(word_ids):
+    """(word_id, phrase_id) for each meaningful word inside a multi-word entry, e.g. ice -> break the ice."""
+    by_norm = {}
+    for word, wid in word_ids.items():
+        if " " not in word:
+            norm = normalize(word)
+            if word == norm or norm not in by_norm:  # the plain lowercase word beats ICE, Ice, etc.
+                by_norm[norm] = wid
+    for phrase, pid in word_ids.items():
+        if " " not in phrase:
+            continue
+        seen = set()
+        for part in plain_lib.WORD.findall(normalize(phrase)):
+            if len(part) < 3 or part in plain_lib.FUNCTION_WORDS or part in seen:
+                continue
+            seen.add(part)
+            if part in by_norm:
+                yield by_norm[part], pid
+
 
 def clean_etymology(text, word):
     """Drop Wiktionary's "Etymology tree" block, which ends with a line naming the English word itself."""
@@ -518,6 +568,7 @@ def stage_assemble(db, args):
     CREATE TABLE meaning_source(meaning_id INTEGER NOT NULL, source TEXT NOT NULL, definition TEXT NOT NULL,
         labels TEXT, example TEXT);
     CREATE INDEX meaning_source_meaning ON meaning_source(meaning_id);
+    CREATE TABLE phrase(word_id INTEGER NOT NULL, phrase_id INTEGER NOT NULL, PRIMARY KEY(word_id, phrase_id)) WITHOUT ROWID;
     CREATE TABLE meaning_vec(meaning_id INTEGER PRIMARY KEY, v BLOB NOT NULL);
     CREATE VIRTUAL TABLE meaning_fts USING fts4(content="", text, tokenize=porter);
     """)
@@ -527,6 +578,7 @@ def stage_assemble(db, args):
         ipa = db.execute("SELECT ipa FROM entry WHERE word = ? AND ipa IS NOT NULL LIMIT 1", (word,)).fetchone()
         words[word] = out.execute("INSERT INTO word(word, norm, ipa, priority) VALUES(?,?,?,?)",
                                   (word, normalize(word), ipa[0] if ipa else None, priority)).lastrowid
+    out.executemany("INSERT OR IGNORE INTO phrase VALUES(?, ?)", phrase_links(words))
     for norm, word in db.execute("SELECT norm, word FROM form"):
         if word in words and norm != normalize(word):
             out.execute("INSERT OR IGNORE INTO form VALUES(?, ?)", (norm, words[word]))
@@ -627,6 +679,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--stage", choices=STAGES + ["all"], default="all")
     p.add_argument("--redo", choices=STAGES, help="clear this stage and everything after it, then run")
+    p.add_argument("--recheck", action="store_true", help="apply the current checks to existing plain rewrites, then stop")
+    p.add_argument("--retry-rejected", choices=["multiword", "all"],
+                   help="before running, clear rejected rewrites so the plain stage writes them again")
     p.add_argument("--hours", type=float, help="stop the long stages (embed, plain) after this many hours")
     p.add_argument("--backend", choices=["gpu", "cpu"], default="gpu")
     p.add_argument("--test", action="store_true", help="small run (first 3000 Wiktionary lines) in work/test")
@@ -657,6 +712,12 @@ def main():
         pass
     signal.signal(signal.SIGINT, request_stop)
     signal.signal(signal.SIGTERM, request_stop)
+    import fcntl
+    lock = open(os.path.join(args.work, ".build.lock"), "w")
+    try:  # two builds at once would corrupt the shared files
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("Another build is already running in this folder. Wait for it to finish, or stop it first.")
     db = open_work(os.path.join(args.work, "work.db"))
     if args.redo:
         # Later stages depend on earlier ones, so redoing a stage clears what came after it.
@@ -676,6 +737,11 @@ def main():
             db.execute("DELETE FROM state WHERE key = ?", (stage,))
         db.commit()
         print(f"redoing from {args.redo}: cleared {', '.join(later)}")
+    if args.recheck:
+        recheck_plain(db, args)
+        return
+    if args.retry_rejected:
+        forget_rejected(db, args.retry_rejected)
     for stage in STAGES if args.stage == "all" else [args.stage]:
         if stop_requested:
             break

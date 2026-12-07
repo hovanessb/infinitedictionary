@@ -22,7 +22,13 @@ data class Meaning(
 /** [uncertain] means the link from this step to the next is reconstructed by scholars. */
 data class EtymologyStep(val form: String, val note: String, val uncertain: Boolean)
 data class Etymology(val id: Long, val text: String?, val steps: List<EtymologyStep>)
-data class Entry(val word: String, val ipa: String?, val meanings: List<Meaning>, val etymologies: List<Etymology>)
+data class Entry(
+    val word: String,
+    val ipa: String?,
+    val meanings: List<Meaning>,
+    val etymologies: List<Etymology>,
+    val phrases: List<String> = emptyList(),
+)
 data class WordSummary(val word: String, val partsOfSpeech: List<String>, val gloss: String)
 data class SearchResults(val words: List<WordSummary> = emptyList(), val meanings: List<WordSummary> = emptyList())
 
@@ -116,7 +122,27 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
             }
         }
         val etymologies = meanings.mapNotNull { it.etymologyId }.distinct().mapNotNull(::etymology)
-        return Entry(word, ipa, meanings, etymologies)
+        val phrases = db.rawQuery(
+            """SELECT p.word FROM phrase x JOIN word p ON p.id = x.phrase_id WHERE x.word_id = ?
+               ORDER BY p.priority DESC, p.norm LIMIT $PHRASE_LIMIT""",
+            arrayOf(wordId.toString()),
+        ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+        return Entry(word, ipa, meanings, etymologies, phrases)
+    }
+
+    /** The entry a tapped word leads to: the exact spelling, then any capitalization, then its base form (ran -> run). */
+    fun resolve(token: String): String? {
+        val key = normalize(token)
+        if (key.isEmpty()) return null
+        db.rawQuery("SELECT word FROM word WHERE word = ?", arrayOf(token)).use { if (it.moveToFirst()) return it.getString(0) }
+        db.rawQuery("SELECT word FROM word WHERE norm = ? ORDER BY word <> ?, priority DESC LIMIT 1", arrayOf(key, key)).use {
+            if (it.moveToFirst()) return it.getString(0)
+        }
+        db.rawQuery(
+            "SELECT w.word FROM form f JOIN word w ON w.id = f.word_id WHERE f.norm = ? ORDER BY w.priority DESC LIMIT 1",
+            arrayOf(key),
+        ).use { if (it.moveToFirst()) return it.getString(0) }
+        return null
     }
 
     private fun sourcesOf(meaningId: Long): List<SourceText> =
@@ -147,6 +173,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
         private const val SCHEMA_VERSION = "1"
         private const val WORD_LIMIT = 30
         private const val MEANING_LIMIT = 25
+        private const val PHRASE_LIMIT = 40
 
         /** Copied over USB during development; part of the OS image later. Private to this app. */
         fun file(context: Context) = File(context.getExternalFilesDir(null), FILE_NAME)

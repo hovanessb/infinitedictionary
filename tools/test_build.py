@@ -59,5 +59,27 @@ class EtymologyTextTest(unittest.TestCase):
         self.assertIsNone(clean_etymology("Etymology tree\nLatin causa\nEnglish cause", "cause"))
 
 
+
+class PhraseLinkTest(unittest.TestCase):
+    def test_meaningful_words_link_to_their_phrases(self):
+        from build_full_dictionary import phrase_links
+        ids = {"break": 1, "the": 2, "ice": 3, "break the ice": 4, "on thin ice": 5, "thin": 6, "kick the bucket": 7,
+               "bucket": 8}
+        links = sorted(phrase_links(ids))
+        self.assertIn((3, 4), links)      # ice -> break the ice
+        self.assertIn((3, 5), links)      # ice -> on thin ice
+        self.assertIn((8, 7), links)      # bucket -> kick the bucket
+        self.assertNotIn((2, 4), links)   # "the" links to nothing
+
+    def test_lowercase_word_wins_over_acronym(self):
+        from build_full_dictionary import phrase_links
+        self.assertIn((3, 4), list(phrase_links({"ICE": 9, "ice": 3, "break the ice": 4})))
+        self.assertIn((3, 4), list(phrase_links({"ice": 3, "ICE": 9, "break the ice": 4})))
+
+    def test_words_link_case_and_accent_insensitively(self):
+        from build_full_dictionary import phrase_links
+        self.assertIn((1, 2), list(phrase_links({"cafe": 1, "Café au lait": 2})))
+
+
 if __name__ == "__main__":
     unittest.main()
