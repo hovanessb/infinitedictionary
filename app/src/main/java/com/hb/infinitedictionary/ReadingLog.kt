@@ -59,7 +59,7 @@ private class SqliteCounts(context: Context) : CountStore,
                 put("day", day.toString()); put("words", 0); put("definitions", 0); put("derivations", 0)
             }, SQLiteDatabase.CONFLICT_IGNORE)
             execSQL("UPDATE day SET words = words + ?, definitions = definitions + ?, derivations = derivations + ? WHERE day = ?",
-                    arrayOf(words, definitions, derivations, day.toString()))
+                    arrayOf<Any>(words, definitions, derivations, day.toString()))
         }
     }
 
