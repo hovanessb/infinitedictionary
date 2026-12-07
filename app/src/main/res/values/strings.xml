@@ -1,3 +1,19 @@
 <resources>
-    <string name="app_name">infinitedictionary</string>
+    <string name="app_name">Infinite Dictionary</string>
+    <string name="search_label">Search a word or definition</string>
+    <string name="no_results">No words found</string>
+    <string name="in_definitions">Found in definitions</string>
+    <string name="credits">Sources and licenses: Wiktionary, Open English WordNet, Princeton WordNet</string>
+    <string name="home_title">Infinite\nDictionary</string>
+    <string name="home_note">%1$s English words, their parts of speech and where they come from. Everything stays on this device.</string>
+    <string name="etymology">Etymology</string>
+    <string name="etymology_missing">The dictionary has no recorded etymology for this word yet.</string>
+    <string name="etymology_source">Etymology from Wiktionary (CC BY-SA 4.0)</string>
+    <string name="plain_notice">Plain definitions are written by Gemma and checked automatically, but may be wrong. Tap “Show dictionary wording” to see each source.</string>
+    <string name="show_wording">Show dictionary wording</string>
+    <string name="hide_wording">Hide dictionary wording</string>
+    <string name="synonyms">Similar: %1$s</string>
+    <string name="source_wiktionary">Wiktionary</string>
+    <string name="source_wordnet">WordNet</string>
+    <string name="dictionary_missing">The dictionary is not installed on this device yet. Copy dictionary.db to:\n\n%1$s</string>
 </resources>

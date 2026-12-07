@@ -1,0 +1,29 @@
+# Subject left out of every bundled source; the owner keeps a separate, authoritative dictionary for it.
+# One case-insensitive regular expression per line. Read by tools/exclusions.py and by AssetExclusionTest.
+# Add terms here only: every importer and the asset test pick them up automatically.
+scientolog
+dianetic
+\bL\.?\s?Ron\s+Hubbard
+\bLafayette\s+Ron(ald)?\s+Hubbard
+\bRon\s+Hubbard\b
+\bSea\s+Org\b
+\bthetans?\b
+\bE-?meters?\b
+\bxenu\b
+\bxemu\b
+(?-i:\bOT [IVX]{1,4}\b)
+\bnarconon\b
+\bcriminon\b
+\bApplied\s+Scholastics\b
+\bFreewinds\b
+\bFlag\s+Land\s+Base\b
+\bCelebrity\s+Centre\b
+\bOffice\s+of\s+Special\s+Affairs\b
+\bGuardian'?s\s+Office\b
+\bOperation\s+Snow\s+White\b
+\bFair\s+Game\b.*\b(policy|Hubbard)\b
+\bsuppressive\s+persons?\b
+\bCitizens\s+Commission\s+on\s+Human\s+Rights\b
+\bRehabilitation\s+Project\s+Force\b
+\bFree\s?Zone\b.*\baudit
+\bpre-?clears?\b

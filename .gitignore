@@ -1,15 +1,54 @@
+# Build output and local machine state
+.gradle/
+build/
+/captures
+.externalNativeBuild
+.cxx
+local.properties
 *.iml
-.gradle
-/local.properties
+.kotlin/
+.DS_Store
+
+# Android Studio: share project settings, not per-user state
 /.idea/caches
 /.idea/libraries
 /.idea/modules.xml
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
-local.properties
+/.idea/deploymentTargetSelector.xml
+/.idea/shelf
+
+# App packages and signing keys: never commit keys
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+google-services.json
+
+# Python tooling
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Large data and models live in ~/android-dev, not in the repository.
+# They are rebuilt by tools/ (see tools/build_full_dictionary.py) or downloaded with checksums.
+*.db
+*.db-wal
+*.db-shm
+*.db.tmp
+*.jsonl
+*.jsonl.gz
+*.xml.gz
+*.litertlm
+*.tflite
+*.task
+*_cache.bin
+*.xnnpack_cache
+
+# The owner's separate subject dictionary is confidential and is never stored here.
+/private/

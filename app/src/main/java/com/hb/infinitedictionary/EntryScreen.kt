@@ -1,0 +1,238 @@
+package com.hb.infinitedictionary
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+
+private val Cloth = RoundedCornerShape(4.dp)
+private const val SIDE_SPINES_MAX = 4 // beyond this, the spines move to a shelf above the open one
+private const val SYNONYMS_SHOWN = 6
+
+@Composable
+fun EntryScreen(entry: Entry) {
+    key(entry.word) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Column(Modifier.padding(start = 22.dp, top = 28.dp, end = 22.dp, bottom = 14.dp)) {
+                Text(
+                    entry.word,
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.displayLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                entry.ipa?.let {
+                    Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Shelf(entry.byPartOfSpeech())
+            // The etymology always follows every definition.
+            Origins(entry.orderedEtymologies())
+            Text(
+                stringResource(R.string.plain_notice),
+                Modifier.padding(start = 22.dp, end = 22.dp, bottom = 24.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** One spine for each part of speech. The open one shows all of its meanings. */
+@Composable
+private fun Shelf(groups: List<Pair<String, List<Meaning>>>) {
+    var open by rememberSaveable { mutableIntStateOf(0) }
+    if (groups.size <= SIDE_SPINES_MAX) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp).animateContentSize().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            groups.forEachIndexed { index, (pos, meanings) ->
+                if (index == open) {
+                    Leaf(pos, meanings, Modifier.weight(1f).fillMaxHeight())
+                } else {
+                    Spine(pos, Modifier.width(48.dp).fillMaxHeight().heightIn(min = 172.dp)) { open = index }
+                }
+            }
+        }
+    } else {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            groups.forEachIndexed { index, (pos, _) ->
+                val height = if (index == open) 132.dp else 112.dp
+                Spine(pos, Modifier.width(48.dp).height(height)) { open = index }
+            }
+        }
+        val (pos, meanings) = groups[open.coerceIn(groups.indices)]
+        Leaf(pos, meanings, Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp).animateContentSize())
+    }
+}
+
+@Composable
+private fun Spine(pos: String, modifier: Modifier, onOpen: () -> Unit) {
+    Box(
+        modifier.clip(Cloth).background(clothFor(pos)).clickable(role = Role.Tab, onClick = onOpen),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            pos,
+            Modifier.requiredWidth(150.dp).rotate(90f),
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.White,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun Leaf(pos: String, meanings: List<Meaning>, modifier: Modifier) {
+    Column(modifier.heightIn(min = 172.dp).background(clothFor(pos), Cloth).padding(16.dp)) {
+        Text(pos, Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.85f))
+        meanings.forEachIndexed { index, meaning ->
+            MeaningRow(if (meanings.size > 1) "${index + 1}." else null, meaning)
+        }
+    }
+}
+
+/** The plain definition first; the dictionaries' own wording is one tap away. */
+@Composable
+private fun MeaningRow(number: String?, meaning: Meaning) {
+    val type = MaterialTheme.typography
+    val faded = Color.White.copy(alpha = 0.82f)
+    var showSources by rememberSaveable(meaning.definition) { mutableStateOf(false) }
+    val hidden = if (meaning.plain != null) meaning.sources else meaning.sources.drop(1)
+    Row(Modifier.padding(bottom = 12.dp)) {
+        if (number != null) Text(number, Modifier.width(28.dp), style = type.bodyLarge, color = Color.White)
+        Column(Modifier.weight(1f)) {
+            meaning.labels?.let { Text(it, style = type.labelLarge, color = faded) }
+            Text(meaning.plain ?: meaning.definition, style = type.bodyLarge, color = Color.White)
+            meaning.example?.let { Text(it, Modifier.padding(top = 2.dp), style = type.labelLarge, color = faded) }
+            if (meaning.synonyms.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.synonyms, meaning.synonyms.take(SYNONYMS_SHOWN).joinToString()),
+                    Modifier.padding(top = 2.dp),
+                    style = type.bodySmall,
+                    color = faded,
+                )
+            }
+            if (hidden.isNotEmpty()) {
+                Text(
+                    stringResource(if (showSources) R.string.hide_wording else R.string.show_wording),
+                    Modifier.padding(top = 4.dp).clickable(role = Role.Button) { showSources = !showSources }.padding(vertical = 6.dp),
+                    style = type.bodySmall,
+                    color = Color.White,
+                )
+                if (showSources) {
+                    hidden.forEach { source ->
+                        Text(stringResource(sourceName(source.source)), style = type.bodySmall, color = faded)
+                        Text(source.definition, Modifier.padding(bottom = 4.dp), style = type.bodyMedium, color = Color.White)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun sourceName(source: String) = when (source) {
+    "wiktionary" -> R.string.source_wiktionary
+    else -> R.string.source_wordnet
+}
+
+@Composable
+private fun Origins(etymologies: List<Etymology>) {
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 24.dp)) {
+        Text(
+            stringResource(R.string.etymology),
+            Modifier.padding(bottom = 10.dp).semantics { heading() },
+            style = type.headlineMedium,
+            color = colors.onBackground,
+        )
+        if (etymologies.isEmpty()) {
+            Text(stringResource(R.string.etymology_missing), style = type.bodyMedium, color = colors.onSurfaceVariant)
+            return@Column
+        }
+        etymologies.forEachIndexed { index, etymology ->
+            if (etymologies.size > 1) Text("${index + 1}.", style = type.titleMedium, color = colors.onBackground)
+            etymology.steps.forEachIndexed { i, step -> DescentStep(step, isLast = i == etymology.steps.lastIndex) }
+            etymology.text?.let {
+                Text(it, Modifier.padding(top = 10.dp, bottom = 16.dp), style = type.bodyMedium, color = colors.onBackground)
+            }
+        }
+        Text(stringResource(R.string.etymology_source), style = type.bodySmall, color = colors.onSurfaceVariant)
+    }
+}
+
+/** One ancestor, with the line down to the next. Dashed means reconstructed. */
+@Composable
+private fun DescentStep(step: EtymologyStep, isLast: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    Column(
+        Modifier.fillMaxWidth()
+            .drawBehind {
+                val x = 6.dp.toPx()
+                val y = 12.dp.toPx()
+                val radius = 5.dp.toPx()
+                val stroke = 2.dp.toPx()
+                if (!isLast) {
+                    drawLine(
+                        colors.outline, Offset(x, y + radius), Offset(x, size.height + y - radius), stroke,
+                        pathEffect = if (step.uncertain) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())) else null,
+                    )
+                    drawCircle(colors.onSurfaceVariant, radius, Offset(x, y), style = Stroke(stroke))
+                } else {
+                    drawCircle(colors.onBackground, radius, Offset(x, y))
+                }
+            }
+            .padding(start = 26.dp, bottom = if (isLast) 0.dp else 10.dp),
+    ) {
+        Text(step.form, style = type.titleMedium, color = colors.onBackground)
+        Text(step.note, style = type.bodySmall, color = colors.onSurfaceVariant)
+    }
+}
