@@ -732,13 +732,13 @@ def stage_assemble(db, args):
                     (mid, searchable(" ".join(filter(None, [plain[0] if plain else None, first[4]])))))
     if os.path.isdir(args.webster):
         has_etymology = {wid for (wid,) in out.execute("SELECT DISTINCT word_id FROM meaning WHERE etymology_id IS NOT NULL")}
-        etymologies, notes = webster_additions(read_webster(args.webster), words, has_etymology)
-        for wid, text in etymologies:
+        webster_etymologies, notes = webster_additions(read_webster(args.webster), words, has_etymology)
+        for wid, text in webster_etymologies:
             eid = out.execute("INSERT INTO etymology(word_id, text, steps, source) VALUES(?, ?, NULL, 'webster1913')",
                               (wid, text)).lastrowid
             out.execute("UPDATE meaning SET etymology_id = ? WHERE word_id = ? AND etymology_id IS NULL", (eid, wid))
         out.executemany("INSERT INTO usage_note VALUES(?, ?, 'webster1913')", notes)
-        print(f"Webster's 1913: {len(etymologies)} etymologies filled, {len(notes)} usage notes")
+        print(f"Webster's 1913: {len(webster_etymologies)} etymologies filled, {len(notes)} usage notes")
     stamp = time.strftime("%Y-%m-%d")
     out.executemany("INSERT INTO meta VALUES(?, ?)", [
         ("schema_version", str(SCHEMA_VERSION)), ("built", stamp), ("vector", f"{DIMENSIONS} dims, uint8 = round(x*127)+128"),
