@@ -24,14 +24,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun ResultsScreen(results: SearchResults, onOpen: (String) -> Unit) {
+fun ResultsScreen(query: String, results: SearchResults, onAssist: (AssistantRequest) -> Unit, onOpen: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    if (results.words.isEmpty() && results.meanings.isEmpty()) {
-        Text(stringResource(R.string.no_results), Modifier.padding(22.dp), style = type.bodyLarge, color = colors.onBackground)
-        return
-    }
+    val manyWords = query.trim().split(Regex("\\s+")).size >= 3
     LazyColumn(Modifier.fillMaxSize()) {
+        if (manyWords) {
+            item {
+                Row(Modifier.padding(horizontal = 12.dp)) {
+                    androidx.compose.material3.TextButton(onClick = { onAssist(AssistantRequest.Explain(query.trim())) }) {
+                        Text(stringResource(R.string.explain_sentence), style = type.bodyMedium)
+                    }
+                    androidx.compose.material3.TextButton(onClick = { onAssist(AssistantRequest.FindWord(query.trim())) }) {
+                        Text(stringResource(R.string.find_word), style = type.bodyMedium)
+                    }
+                }
+            }
+        }
+        if (results.words.isEmpty() && results.meanings.isEmpty()) {
+            item { Text(stringResource(R.string.no_results), Modifier.padding(22.dp), style = type.bodyLarge, color = colors.onBackground) }
+        }
         items(results.words, key = { "w" + it.word }) { ResultRow(it, onOpen) }
         if (results.meanings.isNotEmpty()) {
             item {

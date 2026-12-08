@@ -60,6 +60,7 @@ fun DictionaryScreen() {
     val resources = LocalResources.current
     var results by remember { mutableStateOf<SearchResults?>(null) }
     var entry by remember { mutableStateOf<Entry?>(null) }
+    var assistant by remember { mutableStateOf<AssistantRequest?>(null) }
 
     LaunchedEffect(Unit) {
         loaded = withContext(Dispatchers.IO) { Dictionary.get(context)?.let { Loaded.Ready(it) } ?: Loaded.Missing }
@@ -77,8 +78,12 @@ fun DictionaryScreen() {
             withContext(Dispatchers.IO) { dictionary.lookup(it)?.also { log.wordLookedUp() } }
         }
     }
-    BackHandler(enabled = selected != null || query.isNotEmpty()) {
-        if (selected != null) trail = trail.back() else query = ""
+    BackHandler(enabled = assistant != null || selected != null || query.isNotEmpty()) {
+        when {
+            assistant != null -> assistant = null
+            selected != null -> trail = trail.back()
+            else -> query = ""
+        }
     }
     val actions = EntryActions(
         onWord = { tapped ->
@@ -91,6 +96,7 @@ fun DictionaryScreen() {
         onCrumb = { trail = trail.jumpTo(it) },
         onDefinitionsShown = { n -> scope.launch(Dispatchers.IO) { log.definitionsRead(n) } },
         onDerivationsShown = { n -> scope.launch(Dispatchers.IO) { log.derivationsRead(n) } },
+        onAsk = { assistant = AssistantRequest.AboutWord(it) },
     )
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -99,9 +105,13 @@ fun DictionaryScreen() {
             when {
                 loaded == Loaded.Missing -> MissingDictionary()
                 dictionary == null -> Unit
+                assistant != null -> AssistantScreen(assistant!!, dictionary) { word ->
+                    assistant = null
+                    trail = trail.start(word)
+                }
                 selected != null -> entry?.let { EntryScreen(it, trail, actions) }
                 query.isBlank() -> HomeScreen(dictionary.wordCount, log)
-                shown != null -> ResultsScreen(shown) {
+                shown != null -> ResultsScreen(query, shown, onAssist = { assistant = it }) {
                     trail = trail.start(it)
                     focus.clearFocus() // put the keyboard away so the whole entry shows
                 }
@@ -111,6 +121,7 @@ fun DictionaryScreen() {
             SearchBar(query) {
                 query = it
                 trail = Trail()
+                assistant = null
             }
         }
     }

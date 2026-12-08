@@ -542,7 +542,11 @@ def detokenize(text):
     text = re.sub(r"([(\[{]) ", r"\1", text)
     text = re.sub(r" (n't|'s|'re|'ve|'ll|'d|'m)\b", r"\1", text)
     text = re.sub(r'" (.*?) "', r'"\1"', text)
-    return text.strip()
+    text = text.strip()
+    for quote in ("'", "‘", "’", '"', "“", "”"):  # a quote mark left over from the surrounding context
+        if text.count(quote) == 1 and (text.startswith(quote) or text.endswith(quote)):
+            text = text.strip(quote).strip()
+    return text
 
 
 MAGPIE_FIGURATIVE, MAGPIE_LITERAL, MAGPIE_MAX_CHARS = 3, 1, 200
@@ -564,7 +568,9 @@ def magpie_examples(rows, word_ids):
     picked = []
     for (wid, figurative), sentences in sorted(by_idiom.items()):
         limit = MAGPIE_FIGURATIVE if figurative else MAGPIE_LITERAL
-        picked += [(wid, s, int(figurative)) for s in sorted(sentences, key=lambda s: (len(s), s))[:limit]]
+        # Sentences long enough to show the idiom in context come first, then the rest, shortest first.
+        ranked = sorted(sentences, key=lambda s: (not 40 <= len(s) <= 160, len(s), s))
+        picked += [(wid, s, int(figurative)) for s in ranked[:limit]]
     return picked
 
 

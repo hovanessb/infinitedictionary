@@ -28,4 +28,19 @@
     <string name="in_use">In use</string>
     <string name="used_literally">Used literally</string>
     <string name="in_use_source">Sentences from the MAGPIE corpus (CC BY 4.0), from the British National Corpus</string>
+    <string name="assistant_title">Ask Gemma</string>
+    <string name="assistant_sources">From the entries:</string>
+    <string name="assistant_gemma">Gemma, from the dictionary (may be wrong)</string>
+    <string name="assistant_you">You</string>
+    <string name="assistant_loading">Starting Gemma on this phone…</string>
+    <string name="assistant_thinking">Gemma is reading the entries…</string>
+    <string name="assistant_no_model">Gemma is not installed on this device yet. Copy %1$s (or %2$s on a Pixel 10) into the app\'s models folder.</string>
+    <string name="assistant_declined">This dictionary does not cover that subject. Please use your own dictionary for it.</string>
+    <string name="assistant_too_long">This conversation is too long for the on-device model. Go back and start a new one.</string>
+    <string name="assistant_first_question">Explain “%1$s” simply, with an example of how it is used.</string>
+    <string name="assistant_follow_up">Ask a follow-up question</string>
+    <string name="assistant_send">Ask</string>
+    <string name="ask_about_word">Ask Gemma about this word</string>
+    <string name="explain_sentence">Explain this sentence</string>
+    <string name="find_word">Find a word for this</string>
 </resources>

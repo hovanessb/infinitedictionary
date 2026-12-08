@@ -103,6 +103,19 @@ class MagpieTest(unittest.TestCase):
         self.assertEqual(3, sum(1 for _, _, figurative in picked if figurative))
         self.assertIn((4, "They had to break the ice on the pond.", 0), picked)
 
+    def test_prefers_sentences_that_show_the_idiom_in_context(self):
+        from build_full_dictionary import magpie_examples
+        rows = [self.row("spill the beans", "' Spill the beans ."),
+                self.row("spill the beans", "Spill the beans , Will ."),
+                self.row("spill the beans", "If you spill the beans now , the whole surprise party will be ruined .")]
+        picked = [s for _, s, _ in magpie_examples(rows, {"spill the beans": 2})]
+        self.assertEqual("If you spill the beans now, the whole surprise party will be ruined.", picked[0])
+
+    def test_unmatched_quote_marks_are_removed(self):
+        from build_full_dictionary import detokenize
+        self.assertEqual("Spill the beans.", detokenize("' Spill the beans ."))
+        self.assertEqual("Can't spill the beans.", detokenize("‘ Can't spill the beans ."))
+
     def test_excluded_subject_and_unknown_idioms_are_skipped(self):
         from build_full_dictionary import magpie_examples
         rows = [self.row("break the ice", "Scientology courses break the ice ."), self.row("not in dictionary", "Fine .")]

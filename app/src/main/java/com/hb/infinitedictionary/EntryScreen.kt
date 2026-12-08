@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -61,6 +62,7 @@ class EntryActions(
     val onCrumb: (Int) -> Unit,
     val onDefinitionsShown: (Int) -> Unit,
     val onDerivationsShown: (Int) -> Unit,
+    val onAsk: (String) -> Unit,
 )
 
 @Composable
@@ -77,6 +79,9 @@ fun EntryScreen(entry: Entry, trail: Trail, actions: EntryActions) {
                 )
                 entry.ipa?.let {
                     Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = { actions.onAsk(entry.word) }, Modifier.padding(top = 4.dp)) {
+                    Text(stringResource(R.string.ask_about_word), style = MaterialTheme.typography.bodyMedium)
                 }
             }
             Shelf(entry.byPartOfSpeech(), actions)

@@ -45,7 +45,14 @@ fun Entry.orderedEtymologies(): List<Etymology> {
 }
 
 /** The dictionary built on the laptop by tools/build_full_dictionary.py. Read-only. Call from a background thread. */
-class Dictionary private constructor(private val db: SQLiteDatabase) {
+class Dictionary private constructor(private val db: SQLiteDatabase) : Lexicon {
+
+    override fun entry(word: String): Entry? = lookup(word)
+
+    override fun phrase(text: String): String? =
+        db.rawQuery("SELECT word FROM word WHERE norm = ? AND word LIKE '% %' ORDER BY priority DESC LIMIT 1",
+                    arrayOf(normalize(text))).use { if (it.moveToFirst()) it.getString(0) else null }
+
 
     val wordCount: Long by lazy { db.rawQuery("SELECT count(*) FROM word", null).use { it.moveToFirst(); it.getLong(0) } }
 
@@ -137,7 +144,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
     }
 
     /** The entry a tapped word leads to: the exact spelling, then any capitalization, then its base form (ran -> run). */
-    fun resolve(token: String): String? {
+    override fun resolve(token: String): String? {
         val key = normalize(token)
         if (key.isEmpty()) return null
         db.rawQuery("SELECT word FROM word WHERE word = ?", arrayOf(token)).use { if (it.moveToFirst()) return it.getString(0) }
