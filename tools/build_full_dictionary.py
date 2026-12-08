@@ -131,6 +131,15 @@ def set_state(db, key, value):
 
 # ---------------------------------------------------------------- import
 
+PLACEHOLDER = re.compile(r"^Used other than [^:]{1,60}: see ", re.I)
+
+
+def is_placeholder(definition):
+    """Wiktionary's "Used other than figuratively or idiomatically: see break, the, ice." points elsewhere; it is
+    not a definition."""
+    return bool(PLACEHOLDER.match(definition or ""))
+
+
 def lineage(entry):
     """Etymology steps from Wiktionary's structured templates, oldest first. Only what the source states."""
     steps, seen = [], set()
@@ -173,6 +182,8 @@ def wiktionary_entries(path, limit, keep_sensitive):
                 if not keep_sensitive and tags & SENSITIVE_TAGS:
                     continue
                 gloss = s["glosses"][-1].strip()
+                if is_placeholder(gloss):
+                    continue
                 labels = [t for t in (s.get("tags") or []) if t not in {"countable", "uncountable", "transitive",
                                                                        "intransitive", "not-comparable"}]
                 context = [gloss, *s.get("raw_glosses", []), *labels, s.get("qualifier") or "",
@@ -649,6 +660,9 @@ def stage_assemble(db, args):
         rows = db.execute("""SELECT e.id, e.word, e.pos, e.source, s.definition, s.labels, s.example, s.synonyms, s.id
                              FROM meaning_of m JOIN sense s ON s.id = m.sense_id JOIN entry e ON e.id = s.entry_id
                              WHERE m.meaning = ? ORDER BY e.source = 'wiktionary' DESC, s.id""", (meaning,)).fetchall()
+        rows = [r for r in rows if not is_placeholder(r[4])]
+        if not rows:
+            continue
         first = rows[0]
         word_id = words[first[1]]
         key = (word_id, first[2])

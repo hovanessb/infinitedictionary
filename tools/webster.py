@@ -19,8 +19,9 @@ POS = {
 # Order matters: longer abbreviations first, so "v. t." is not read as "v.".
 POS_PATTERN = "|".join(re.escape(p) for p in sorted(POS, key=len, reverse=True))
 HEAD = r"[A-Z][A-Za-z`\"*'’\- ]*"
-ENTRY = re.compile(rf"^(?P<heads>{HEAD}(?:, {HEAD})*?)\s*(?:\([^)]*\))?,\s*(?P<pos>{POS_PATTERN})(?:;|,|\s|$)(?P<rest>.*)$", re.S)
+ENTRY = re.compile(rf"^(?P<heads>{HEAD}(?:, {HEAD})*?)\s*(?:\([^)]*\))?,\s*(?P<pos>{POS_PATTERN})(?:;|,|\s|$|(?=\[))(?P<rest>.*)$", re.S)
 NUMBER = re.compile(r"(?:^|\s)(\d{1,2})\.\s")
+COMPARISON = re.compile(r"^(?:[A-Z][a-z]+, )+[A-Z][a-z]+\.\s+")
 INFLECTION = re.compile(r"^(imp\.|p\. p\.|p\. pr\.|pl\.|compar\.|superl\.|pres\.)")
 
 ABBREVIATIONS = [
@@ -115,17 +116,41 @@ def entries(paragraphs):
         if current is None:
             continue
         if para.startswith("Syn."):
+            # In the text the synonym list and the discussion share a paragraph, split by "--":
+            # "Syn. -- Obstinate; inflexible. -- Stubborn, Obstinate. Obstinate is used of ... -- Stub"born*ly, adv."
+            for segment in para.split(" -- ")[1:]:
+                compared = COMPARISON.match(segment.strip())
+                if compared:
+                    note = segment.strip()[compared.end():].strip()
+                    current.usage = f"{current.usage} {note}" if current.usage else note
             in_synonyms = True
             continue
         if in_synonyms:
-            # "Stubborn, Obstinate. Obstinate is used of ..." : drop the list of compared words, and the trailing
-            # "-- Stub"born*ly, adv." derived forms.
-            note = re.sub(r"^([A-Z][a-z]+, )+[A-Z][a-z]+\.\s+", "", para)
-            note = note.split(" -- ")[0].strip()
-            if note and not note.startswith("--"):
+            # Only a discussion that names the words it compares counts: "Stubborn, Obstinate. Obstinate is used
+            # of ...". Quotations, phrase entries and derived forms end the synonym section.
+            compared = COMPARISON.match(para)
+            if not compared:
+                in_synonyms = False
+                continue
+            note = para[compared.end():].split(" -- ")[0].strip()
+            if note:
                 current.usage = f"{current.usage} {note}" if current.usage else note
             continue
         if re.match(r"^\d{1,2}\.\s", para):
             current.senses += _senses(para)
     if current:
         yield current
+
+
+LANGUAGES = {name for _, name in ABBREVIATIONS} - {"from", "compare", "Compare", "perhaps", "probably"}
+
+
+def useful_etymology(raw):
+    """A readable etymology, or None for cross-references ("See Interest"), word-building notes ("Pref. para- +"),
+    and text with characters the typists could not enter ("&?;")."""
+    if not raw or "&?;" in raw or "?" in raw or re.match(r"^(See|Pref\.|Cf\.|Compare)\b", raw.strip()):
+        return None
+    text = readable_etymology(raw)
+    if len(text) < 15 or not any(language in text for language in LANGUAGES):
+        return None
+    return text

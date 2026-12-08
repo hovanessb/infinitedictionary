@@ -70,5 +70,57 @@ class WebsterTest(unittest.TestCase):
                          readable_etymology("OE. sabat, sabbat, F. sabbat, L. sabbatum, Gr. sa`bbaton, fr. Heb. shabbth"))
 
 
+    def test_entry_without_space_before_its_bracket_is_still_an_entry(self):
+        text = """So*lic"it (?), v. t. [L. sollicitare.] 1. To ask from with earnestness.
+
+Syn. -- To ask; request; beg.
+
+So*lic"it*ant (?), n.[L. sollicitans, p. pr. ] One who solicits.
+"""
+        found = {e.headwords[0]: e for e in entries(paragraphs_from_text(text))}
+        self.assertIn("Solicitant", found)
+        self.assertIsNone(found["Solicit"].usage)
+
+    def test_usage_note_ignores_quotations_and_phrase_entries(self):
+        text = """O"di*um (?), n. [L.] 1. Hatred; dislike.
+
+Syn. -- Hatred; abhorrence.
+
+"I wish I had a cause to seek him there." Shak.
+
+Sub*jec"tive (?), a. [L. subjectivus.] 1. Relating to the subject.
+
+Syn. -- Personal; internal.
+
+Subjective sensation (Physiol.), one of the sensations occurring when stimuli excite the nerves.
+"""
+        found = {e.headwords[0]: e for e in entries(paragraphs_from_text(text))}
+        self.assertIsNone(found["Odium"].usage)
+        self.assertIsNone(found["Subjective"].usage)
+
+    def test_only_meaningful_etymologies_are_kept(self):
+        from webster import useful_etymology
+        self.assertIsNone(useful_etymology("See Interest, v. t."))
+        self.assertIsNone(useful_etymology("Cf. Gr. &?;."))
+        self.assertIsNone(useful_etymology("Pref. para- + aldehyde."))
+        self.assertEqual("French sarabande, Spanish zarabanda, from Persian serbend a song.",
+                         useful_etymology("F. sarabande, Sp. zarabanda, fr. Pers. serbend a song."))
+
+
+    def test_usage_note_inside_the_synonym_paragraph_as_in_the_real_text(self):
+        text = """Stub"born (?), a. [OE. stoburn.] 1. Firm as a stub or stump.
+
+Syn. -- Obstinate; inflexible; obdurate; headstrong; stiff; hardy;
+firm; refractory; intractable; rugged; contumacious; heady. --
+Stubborn, Obstinate. Obstinate is used of either active or passive
+persistence in one's views or conduct, in spite of the wishes of
+others. Stubborn describes an extreme degree of passive obstinacy. --
+Stub"born*ly, adv. -- Stub"born*ness, n.
+"""
+        stubborn = next(entries(paragraphs_from_text(text)))
+        self.assertTrue(stubborn.usage.startswith("Obstinate is used of either active or passive persistence"))
+        self.assertTrue(stubborn.usage.endswith("passive obstinacy."))
+
+
 if __name__ == "__main__":
     unittest.main()

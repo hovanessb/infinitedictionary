@@ -122,5 +122,15 @@ class MagpieTest(unittest.TestCase):
         self.assertEqual([], magpie_examples(rows, {"break the ice": 4}))
 
 
+
+class PlaceholderTest(unittest.TestCase):
+    def test_wiktionary_see_also_stubs_are_not_definitions(self):
+        from build_full_dictionary import is_placeholder
+        self.assertTrue(is_placeholder("Used other than figuratively or idiomatically: see break, the, ice."))
+        self.assertTrue(is_placeholder("Used other than as an idiom: see kick, the, bucket."))
+        self.assertFalse(is_placeholder("To start a conversation."))
+        self.assertFalse(is_placeholder("Used to express surprise."))
+
+
 if __name__ == "__main__":
     unittest.main()
