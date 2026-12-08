@@ -28,6 +28,7 @@ adb push ~/android-dev/work/dictionary.db /sdcard/Android/data/com.hb.infinitedi
 | Open English WordNet 2025 | CC BY 4.0 (with the Princeton WordNet License) | Definitions and synonyms |
 | Gemma 4 E2B (LiteRT-LM) | Apache 2.0 | Plain definitions; judging close merge calls |
 | EmbeddingGemma 2 text 270M (LiteRT-LM) | Apache 2.0 | Meaning similarity; search by meaning |
+| Webster's Revised Unabridged Dictionary, 1913 (Project Gutenberg #660–#670), placed by hand in `~/android-dev/downloads/webster`, checked against `tools/webster.sha256` | Public domain | Etymologies for words with none, and usage notes |
 | MAGPIE corpus (Haagsma et al. 2020) | CC BY 4.0; sentences from the British National Corpus, whose own license limits use to non-commercial purposes | Example sentences for idioms, figurative and literal |
 
 The built dictionary contains Wiktionary text, so it is shared under CC BY-SA 4.0. The app shows each license.

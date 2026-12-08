@@ -21,6 +21,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,8 +63,8 @@ private const val SYNONYMS_SHOWN = 6
 class EntryActions(
     val onWord: (String) -> Unit,
     val onCrumb: (Int) -> Unit,
-    val onDefinitionsShown: (Int) -> Unit,
-    val onDerivationsShown: (Int) -> Unit,
+    val isMarked: (Mark, String) -> Boolean,
+    val onMark: (Mark, String, Boolean) -> Unit,
     val onAsk: (String) -> Unit,
 )
 
@@ -80,14 +83,23 @@ fun EntryScreen(entry: Entry, trail: Trail, actions: EntryActions) {
                 entry.ipa?.let {
                     Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = { actions.onAsk(entry.word) }, Modifier.padding(top = 4.dp)) {
-                    Text(stringResource(R.string.ask_about_word), style = MaterialTheme.typography.bodyMedium)
+                Button(
+                    onClick = { actions.onAsk(entry.word) },
+                    modifier = Modifier.padding(top = 12.dp).heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(6.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.onBackground,
+                        contentColor = MaterialTheme.colorScheme.background,
+                    ),
+                ) {
+                    Text(stringResource(R.string.ask_about_word), style = MaterialTheme.typography.bodyLarge)
                 }
             }
-            Shelf(entry.byPartOfSpeech(), actions)
+            Shelf(entry.word, entry.byPartOfSpeech(), actions)
+            if (entry.usageNotes.isNotEmpty()) UsageNotes(entry.usageNotes, actions.onWord)
             if (entry.examples.isNotEmpty()) InUse(entry.examples, actions.onWord)
             // The etymology always follows every definition.
-            Origins(entry.orderedEtymologies(), actions)
+            Origins(entry.word, entry.orderedEtymologies(), actions)
             if (entry.phrases.isNotEmpty()) Phrases(entry.phrases, actions.onWord)
             Text(
                 stringResource(R.string.plain_notice),
@@ -101,12 +113,8 @@ fun EntryScreen(entry: Entry, trail: Trail, actions: EntryActions) {
 
 /** One spine for each part of speech. The open one shows all of its meanings. */
 @Composable
-private fun Shelf(groups: List<Pair<String, List<Meaning>>>, actions: EntryActions) {
+private fun Shelf(word: String, groups: List<Pair<String, List<Meaning>>>, actions: EntryActions) {
     var open by rememberSaveable { mutableIntStateOf(0) }
-    val counted = remember { mutableSetOf<Int>() }
-    LaunchedEffect(open) {  // each part of speech counts once per visit, when it is opened
-        if (counted.add(open)) actions.onDefinitionsShown(groups.getOrNull(open)?.second?.size ?: 0)
-    }
     if (groups.size <= SIDE_SPINES_MAX) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp).animateContentSize().height(IntrinsicSize.Min),
@@ -114,7 +122,7 @@ private fun Shelf(groups: List<Pair<String, List<Meaning>>>, actions: EntryActio
         ) {
             groups.forEachIndexed { index, (pos, meanings) ->
                 if (index == open) {
-                    Leaf(pos, meanings, actions.onWord, Modifier.weight(1f).fillMaxHeight())
+                    Leaf(word, pos, meanings, actions, Modifier.weight(1f).fillMaxHeight())
                 } else {
                     Spine(pos, Modifier.width(48.dp).fillMaxHeight().heightIn(min = 172.dp)) { open = index }
                 }
@@ -132,7 +140,7 @@ private fun Shelf(groups: List<Pair<String, List<Meaning>>>, actions: EntryActio
             }
         }
         val (pos, meanings) = groups[open.coerceIn(groups.indices)]
-        Leaf(pos, meanings, actions.onWord, Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp).animateContentSize())
+        Leaf(word, pos, meanings, actions, Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp).animateContentSize())
     }
 }
 
@@ -155,18 +163,19 @@ private fun Spine(pos: String, modifier: Modifier, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun Leaf(pos: String, meanings: List<Meaning>, onWord: (String) -> Unit, modifier: Modifier) {
+private fun Leaf(word: String, pos: String, meanings: List<Meaning>, actions: EntryActions, modifier: Modifier) {
     Column(modifier.heightIn(min = 172.dp).background(clothFor(pos), Cloth).padding(16.dp)) {
         Text(pos, Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.85f))
         meanings.forEachIndexed { index, meaning ->
-            MeaningRow(if (meanings.size > 1) "${index + 1}." else null, meaning, onWord)
+            MeaningRow(if (meanings.size > 1) "${index + 1}." else null, meaning, ReadingLog.definitionKey(word, meaning, index), actions)
         }
     }
 }
 
 /** The plain definition first; the dictionaries' own wording is one tap away. */
 @Composable
-private fun MeaningRow(number: String?, meaning: Meaning, onWord: (String) -> Unit) {
+private fun MeaningRow(number: String?, meaning: Meaning, markKey: String, actions: EntryActions) {
+    val onWord = actions.onWord
     val type = MaterialTheme.typography
     val faded = Color.White.copy(alpha = 0.82f)
     var showSources by rememberSaveable(meaning.definition) { mutableStateOf(false) }
@@ -199,6 +208,7 @@ private fun MeaningRow(number: String?, meaning: Meaning, onWord: (String) -> Un
                     }
                 }
             }
+            MarkButton(Mark.DEFINITION, markKey, actions, onLeaf = true)
         }
     }
 }
@@ -209,19 +219,10 @@ private fun sourceName(source: String) = when (source) {
 }
 
 @Composable
-private fun Origins(etymologies: List<Etymology>, actions: EntryActions) {
+private fun Origins(word: String, etymologies: List<Etymology>, actions: EntryActions) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    val windowHeight = LocalWindowInfo.current.containerSize.height
-    val counted = remember { booleanArrayOf(false) }
-    // Derivations count once per visit, when the etymology scrolls into view.
-    val whenSeen = Modifier.onGloballyPositioned {
-        if (!counted[0] && etymologies.isNotEmpty() && it.boundsInWindow().top < windowHeight * 0.85f) {
-            counted[0] = true
-            actions.onDerivationsShown(etymologies.size)
-        }
-    }
-    Column(Modifier.fillMaxWidth().then(whenSeen).padding(horizontal = 22.dp, vertical = 24.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 24.dp)) {
         Text(
             stringResource(R.string.etymology),
             Modifier.padding(bottom = 10.dp).semantics { heading() },
@@ -239,7 +240,13 @@ private fun Origins(etymologies: List<Etymology>, actions: EntryActions) {
                 LinkedText(it, type.bodyMedium, colors.onBackground, actions.onWord, Modifier.padding(top = 10.dp, bottom = 16.dp))
             }
         }
-        Text(stringResource(R.string.etymology_source), style = type.bodySmall, color = colors.onSurfaceVariant)
+        etymologies.map { it.source }.distinct().forEach { source ->
+            Text(
+                stringResource(if (source == "webster1913") R.string.etymology_source_webster else R.string.etymology_source),
+                style = type.bodySmall, color = colors.onSurfaceVariant,
+            )
+        }
+        MarkButton(Mark.DERIVATION, word, actions, onLeaf = false)
     }
 }
 
@@ -333,6 +340,42 @@ private fun InUse(examples: List<UsageExample>, onWord: (String) -> Unit) {
                        colors.onSurfaceVariant, onWord, Modifier.padding(vertical = 4.dp))
         }
         Text(stringResource(R.string.in_use_source), Modifier.padding(top = 6.dp), style = type.bodySmall,
+             color = colors.onSurfaceVariant)
+    }
+}
+
+/** The reader's own record: tap once you have cleared a definition or read a derivation. Tap again to undo. */
+@Composable
+private fun MarkButton(kind: Mark, key: String, actions: EntryActions, onLeaf: Boolean) {
+    var marked by remember(key) { mutableStateOf(actions.isMarked(kind, key)) }
+    val ink = if (onLeaf) Color.White else MaterialTheme.colorScheme.onBackground
+    val label = when (kind) {
+        Mark.DEFINITION -> if (marked) R.string.definition_cleared else R.string.mark_definition_cleared
+        Mark.DERIVATION -> if (marked) R.string.derivation_read else R.string.mark_derivation_read
+    }
+    OutlinedButton(
+        onClick = { marked = !marked; actions.onMark(kind, key, marked) },
+        modifier = Modifier.padding(top = 8.dp).heightIn(min = 44.dp),
+        shape = RoundedCornerShape(6.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, ink.copy(alpha = 0.6f)),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (marked) ink.copy(alpha = 0.18f) else Color.Transparent,
+            contentColor = ink,
+        ),
+    ) {
+        Text(stringResource(label), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Webster's 1913 discussion of near-synonyms, e.g. how "stubborn" differs from "obstinate". */
+@Composable
+private fun UsageNotes(notes: List<String>, onWord: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 24.dp)) {
+        Text(stringResource(R.string.usage), Modifier.padding(bottom = 6.dp).semantics { heading() },
+             style = MaterialTheme.typography.headlineMedium, color = colors.onBackground)
+        notes.forEach { LinkedText(it, MaterialTheme.typography.bodyLarge, colors.onBackground, onWord, Modifier.padding(vertical = 4.dp)) }
+        Text(stringResource(R.string.usage_source), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall,
              color = colors.onSurfaceVariant)
     }
 }

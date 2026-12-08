@@ -26,7 +26,7 @@ class VerifyTest(unittest.TestCase):
         db.executescript("""CREATE TABLE word(id INTEGER PRIMARY KEY, word TEXT); CREATE TABLE form(norm TEXT);
             CREATE TABLE etymology(text TEXT, steps TEXT); CREATE TABLE meaning(plain TEXT, definition TEXT, labels TEXT,
             example TEXT, synonyms TEXT); CREATE TABLE meaning_source(definition TEXT, example TEXT);
-            CREATE TABLE phrase_example(sentence TEXT);
+            CREATE TABLE phrase_example(sentence TEXT); CREATE TABLE usage_note(text TEXT);
             CREATE VIRTUAL TABLE meaning_fts USING fts4(content="", text, tokenize=porter);""")
         db.execute("INSERT INTO word VALUES(1, 'light')")
         db.execute("INSERT INTO meaning(definition) VALUES(?)", (text,))
@@ -130,6 +130,32 @@ class PlaceholderTest(unittest.TestCase):
         self.assertTrue(is_placeholder("Used other than as an idiom: see kick, the, bucket."))
         self.assertFalse(is_placeholder("To start a conversation."))
         self.assertFalse(is_placeholder("Used to express surprise."))
+
+
+
+class WebsterAdditionsTest(unittest.TestCase):
+    def entry(self, head, etymology=None, usage=None):
+        from webster import Entry
+        return Entry([head], "noun", etymology, ["a sense"], usage)
+
+    def test_fills_missing_etymologies_and_adds_usage_notes(self):
+        from build_full_dictionary import webster_additions
+        words = {"sorbent": 1, "stubborn": 2, "cat": 3}
+        etymologies, notes = webster_additions(
+            [self.entry("Sorbent", "L. sorbens, p. pr. of sorbere to suck in."),
+             self.entry("Stubborn", usage="Obstinate is used of either active or passive persistence."),
+             self.entry("Cat", "AS. cat.")],
+            words, has_etymology={3})
+        self.assertEqual([(1, "Latin sorbens, p. pr. of sorbere to suck in.")], etymologies)
+        self.assertEqual([(2, "Obstinate is used of either active or passive persistence.")], notes)
+
+    def test_plain_word_wins_over_acronym_and_excluded_subject_is_skipped(self):
+        from build_full_dictionary import webster_additions
+        etymologies, _ = webster_additions([self.entry("Pet", "Perh. fr. Ir. peat, akin to Gael. peata.")],
+                                           {"PET": 9, "pet": 4}, has_etymology=set())
+        self.assertEqual(4, etymologies[0][0])
+        _, notes = webster_additions([self.entry("Cult", usage="Unlike Scientology, ...")], {"cult": 5}, set())
+        self.assertEqual([], notes)
 
 
 if __name__ == "__main__":

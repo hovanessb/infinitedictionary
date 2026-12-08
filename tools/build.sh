@@ -137,6 +137,15 @@ setup_python
 
 [ $download_only = 1 ] && { say "Inputs ready."; exit 0; }
 
+# Webster's 1913 (Project Gutenberg #660-#670, public domain) is optional and placed by hand in
+# $DL/webster, because some sections cannot be fetched behind every content filter. Each file must match
+# tools/webster.sha256; without them the build simply skips Webster's etymologies and usage notes.
+if [ -d "$DL/webster" ]; then
+  say "Checking Webster's 1913 sections"
+  (cd "$DL/webster" && sha256sum --quiet -c "$TOOLS/webster.sha256") || die "a Webster's file in $DL/webster differs from tools/webster.sha256"
+  echo "  all sections verified"
+fi
+
 WORDNET_DB="$DL/oewn-2025/wordnet.db"
 if [ ! -f "$WORDNET_DB" ]; then
   say "Converting WordNet"
@@ -152,7 +161,7 @@ fi
 run=("$VENV/bin/python" -u -B "$TOOLS/build_full_dictionary.py"
      --wiktionary "$DL/wiktionary/kaikki.org-dictionary-English.jsonl" --wordnet "$WORDNET_DB"
      --gemma "$MODELS/gemma-4-E2B-it.litertlm" --embedder "$MODELS/embeddinggemma-2-text-270m.litertlm"
-     --magpie "$DL/magpie/MAGPIE_filtered_split_random.jsonl"
+     --magpie "$DL/magpie/MAGPIE_filtered_split_random.jsonl" --webster "$DL/webster"
      --work "$DATA/work" "${build_args[@]}")
 if command -v systemd-inhibit >/dev/null; then  # keep the computer awake while it runs
   run=(systemd-inhibit --what=sleep:idle --who="dictionary build" --why="building the dictionary database" "${run[@]}")

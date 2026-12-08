@@ -94,8 +94,8 @@ fun DictionaryScreen() {
             }
         },
         onCrumb = { trail = trail.jumpTo(it) },
-        onDefinitionsShown = { n -> scope.launch(Dispatchers.IO) { log.definitionsRead(n) } },
-        onDerivationsShown = { n -> scope.launch(Dispatchers.IO) { log.derivationsRead(n) } },
+        isMarked = { kind, key -> log.isMarked(kind, key) },
+        onMark = { kind, key, on -> scope.launch(Dispatchers.IO) { log.mark(kind, key, on) } },
         onAsk = { assistant = AssistantRequest.AboutWord(it) },
     )
 
@@ -110,7 +110,7 @@ fun DictionaryScreen() {
                     trail = trail.start(word)
                 }
                 selected != null -> entry?.let { EntryScreen(it, trail, actions) }
-                query.isBlank() -> HomeScreen(dictionary.wordCount, log)
+                query.isBlank() -> HomeScreen(dictionary.wordCount, log) { assistant = it }
                 shown != null -> ResultsScreen(query, shown, onAssist = { assistant = it }) {
                     trail = trail.start(it)
                     focus.clearFocus() // put the keyboard away so the whole entry shows

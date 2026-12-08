@@ -21,7 +21,7 @@ data class Meaning(
 
 /** [uncertain] means the link from this step to the next is reconstructed by scholars. */
 data class EtymologyStep(val form: String, val note: String, val uncertain: Boolean)
-data class Etymology(val id: Long, val text: String?, val steps: List<EtymologyStep>)
+data class Etymology(val id: Long, val text: String?, val steps: List<EtymologyStep>, val source: String = "wiktionary")
 data class Entry(
     val word: String,
     val ipa: String?,
@@ -29,6 +29,7 @@ data class Entry(
     val etymologies: List<Etymology>,
     val phrases: List<String> = emptyList(),
     val examples: List<UsageExample> = emptyList(),
+    val usageNotes: List<String> = emptyList(),
 )
 data class UsageExample(val sentence: String, val figurative: Boolean)
 data class WordSummary(val word: String, val partsOfSpeech: List<String>, val gloss: String)
@@ -143,7 +144,9 @@ class Dictionary private constructor(private val db: SQLiteDatabase) : Lexicon {
             "SELECT sentence, figurative FROM phrase_example WHERE word_id = ? ORDER BY figurative DESC, length(sentence)",
             arrayOf(wordId.toString()),
         ).use { c -> buildList { while (c.moveToNext()) add(UsageExample(c.getString(0), c.getInt(1) == 1)) } }
-        return Entry(word, ipa, meanings, etymologies, phrases, examples)
+        val usageNotes = db.rawQuery("SELECT text FROM usage_note WHERE word_id = ?", arrayOf(wordId.toString()))
+            .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+        return Entry(word, ipa, meanings, etymologies, phrases, examples, usageNotes)
     }
 
     /**
@@ -169,7 +172,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) : Lexicon {
         }
 
     private fun etymology(id: Long): Etymology? =
-        db.rawQuery("SELECT text, steps FROM etymology WHERE id = ?", arrayOf(id.toString())).use { c ->
+        db.rawQuery("SELECT text, steps, source FROM etymology WHERE id = ?", arrayOf(id.toString())).use { c ->
             if (!c.moveToFirst()) return null
             val steps = c.getString(1)?.let { json ->
                 val array = JSONArray(json)
@@ -178,7 +181,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) : Lexicon {
                     EtymologyStep(step.getString("form"), step.getString("note"), step.optBoolean("uncertain"))
                 }
             }.orEmpty()
-            Etymology(id, c.getString(0), steps)
+            Etymology(id, c.getString(0), steps, c.getString(2))
         }
 
     private fun stringList(json: String): List<String> {

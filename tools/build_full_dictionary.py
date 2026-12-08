@@ -37,6 +37,7 @@ DEFAULTS = {
     "gemma": f"{HOME}/android-dev/models/gemma-4-E2B-it.litertlm",
     "embedder": f"{HOME}/android-dev/models/embeddinggemma-2-text-270m.litertlm",
     "magpie": f"{HOME}/android-dev/downloads/magpie/MAGPIE_filtered_split_random.jsonl",
+    "webster": f"{HOME}/android-dev/downloads/webster",
     "work": f"{HOME}/android-dev/work",
 }
 DIMENSIONS = 256
@@ -585,6 +586,43 @@ def magpie_examples(rows, word_ids):
     return picked
 
 
+def webster_additions(webster_entries, word_ids, has_etymology):
+    """From Webster's 1913: (word_id, etymology) for words with none yet, and (word_id, usage note) pairs.
+    Each goes to the plain lowercase word when there is one, never to an acronym like PET."""
+    from webster import useful_etymology
+    by_norm = {}
+    for word, wid in word_ids.items():
+        norm = normalize(word)
+        if word == norm or norm not in by_norm:
+            by_norm[norm] = wid
+    etymologies, notes = {}, {}
+    for e in webster_entries:
+        if mentions(" ".join(e.headwords) + " " + (e.etymology or "") + " " + (e.usage or "")):
+            continue
+        for head in e.headwords:
+            wid = by_norm.get(normalize(head))
+            if wid is None:
+                continue
+            text = useful_etymology(e.etymology)
+            if text and wid not in has_etymology:
+                etymologies.setdefault(wid, text)
+            if e.usage:
+                notes.setdefault(wid, e.usage)
+    return sorted(etymologies.items()), sorted(notes.items())
+
+
+def read_webster(folder):
+    import glob
+    from webster import entries, paragraphs_from_html, paragraphs_from_text
+    found = []
+    for path in sorted(glob.glob(os.path.join(folder, "pg*"))):
+        if not path.endswith((".txt", ".html")):
+            continue
+        raw = open(path, encoding="utf-8", errors="replace").read()
+        found += list(entries(paragraphs_from_html(raw) if path.endswith(".html") else paragraphs_from_text(raw)))
+    return found
+
+
 def clean_etymology(text, word):
     """Drop Wiktionary's "Etymology tree" block, which ends with a line naming the English word itself."""
     if not text or not text.startswith("Etymology tree"):
@@ -610,7 +648,10 @@ def stage_assemble(db, args):
     CREATE TABLE word(id INTEGER PRIMARY KEY, word TEXT NOT NULL UNIQUE, norm TEXT NOT NULL, ipa TEXT, priority INTEGER);
     CREATE INDEX word_norm ON word(norm);
     CREATE TABLE form(norm TEXT NOT NULL, word_id INTEGER NOT NULL, PRIMARY KEY(norm, word_id)) WITHOUT ROWID;
-    CREATE TABLE etymology(id INTEGER PRIMARY KEY, word_id INTEGER NOT NULL, text TEXT, steps TEXT);
+    CREATE TABLE etymology(id INTEGER PRIMARY KEY, word_id INTEGER NOT NULL, text TEXT, steps TEXT,
+        source TEXT NOT NULL DEFAULT 'wiktionary');
+    CREATE TABLE usage_note(word_id INTEGER NOT NULL, text TEXT NOT NULL, source TEXT NOT NULL);
+    CREATE INDEX usage_note_word ON usage_note(word_id);
     CREATE TABLE meaning(id INTEGER PRIMARY KEY, word_id INTEGER NOT NULL, pos TEXT NOT NULL, position INTEGER NOT NULL,
         plain TEXT, definition TEXT NOT NULL, labels TEXT, example TEXT, synonyms TEXT, sources TEXT NOT NULL,
         etymology_id INTEGER);
@@ -689,12 +730,22 @@ def stage_assemble(db, args):
                         (mid, bytes(max(0, min(255, int(round(x * 127)) + 128)) for x in unpack(vec[0]))))  # int8 offset
         out.execute("INSERT INTO meaning_fts(docid, text) VALUES(?, ?)",
                     (mid, searchable(" ".join(filter(None, [plain[0] if plain else None, first[4]])))))
+    if os.path.isdir(args.webster):
+        has_etymology = {wid for (wid,) in out.execute("SELECT DISTINCT word_id FROM meaning WHERE etymology_id IS NOT NULL")}
+        etymologies, notes = webster_additions(read_webster(args.webster), words, has_etymology)
+        for wid, text in etymologies:
+            eid = out.execute("INSERT INTO etymology(word_id, text, steps, source) VALUES(?, ?, NULL, 'webster1913')",
+                              (wid, text)).lastrowid
+            out.execute("UPDATE meaning SET etymology_id = ? WHERE word_id = ? AND etymology_id IS NULL", (eid, wid))
+        out.executemany("INSERT INTO usage_note VALUES(?, ?, 'webster1913')", notes)
+        print(f"Webster's 1913: {len(etymologies)} etymologies filled, {len(notes)} usage notes")
     stamp = time.strftime("%Y-%m-%d")
     out.executemany("INSERT INTO meta VALUES(?, ?)", [
         ("schema_version", str(SCHEMA_VERSION)), ("built", stamp), ("vector", f"{DIMENSIONS} dims, uint8 = round(x*127)+128"),
         ("sources", "Wiktionary English extract via kaikki.org (CC BY-SA 4.0); Open English WordNet 2025 (CC BY 4.0) "
                     "and Princeton WordNet 3.1 (WordNet License); MAGPIE corpus example sentences (CC BY 4.0), "
-                    "drawn from the British National Corpus"),
+                    "drawn from the British National Corpus; Webster's Revised Unabridged Dictionary (1913, public domain) "
+                    "for some etymologies and usage notes"),
         ("plain_definitions", "written by Gemma 4 E2B and checked automatically; may be wrong")])
     out.commit()
     out.execute("INSERT INTO meaning_fts(meaning_fts) VALUES('optimize')")
@@ -723,7 +774,7 @@ def verify(out):
                                  ).fetchone()[0]:
         sys.exit("integrity check failed: the search index returns nothing")
     text_columns = [("word", "word"), ("form", "norm"), ("etymology", "text"), ("etymology", "steps"), ("meaning", "plain"),
-                    ("meaning", "definition"), ("meaning_source", "definition"), ("phrase_example", "sentence"), ("meaning_source", "example"), ("meaning", "labels"), ("meaning", "example"), ("meaning", "synonyms")]
+                    ("meaning", "definition"), ("meaning_source", "definition"), ("phrase_example", "sentence"), ("usage_note", "text"), ("meaning_source", "example"), ("meaning", "labels"), ("meaning", "example"), ("meaning", "synonyms")]
     for table, column in text_columns:
         for (value,) in out.execute(f"SELECT {column} FROM {table} WHERE {column} IS NOT NULL"):
             if mentions(value):

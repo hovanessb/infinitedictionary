@@ -43,4 +43,19 @@
     <string name="ask_about_word">Ask Gemma about this word</string>
     <string name="explain_sentence">Explain this sentence</string>
     <string name="find_word">Find a word for this</string>
+    <string name="mark_definition_cleared">Mark as cleared</string>
+    <string name="definition_cleared">✓ Cleared</string>
+    <string name="mark_derivation_read">Mark derivation as read</string>
+    <string name="derivation_read">✓ Derivation read</string>
+    <string name="definitions_cleared">definitions cleared</string>
+    <string name="usage">Usage</string>
+    <string name="usage_source">From Webster’s Revised Unabridged Dictionary (1913, public domain)</string>
+    <string name="etymology_source_webster">Etymology from Webster’s Revised Unabridged Dictionary (1913)</string>
+    <string name="reset_counts">Reset counts</string>
+    <string name="reset_counts_title">Reset all counts?</string>
+    <string name="reset_counts_body">This clears today’s and every earlier day’s words looked up, definitions cleared and derivations read. It cannot be undone.</string>
+    <string name="reset">Reset</string>
+    <string name="cancel">Cancel</string>
+    <string name="explain_hint">Type or paste a sentence</string>
+    <string name="find_hint">Describe the word, e.g. “a word for being stubborn”</string>
 </resources>
