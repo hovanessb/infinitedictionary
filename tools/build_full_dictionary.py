@@ -623,6 +623,35 @@ def read_webster(folder):
     return found
 
 
+def quantize(vector):
+    """One byte per dimension: round(x * 127) + 128, clamped. The app reads them back the same way."""
+    return bytes(max(0, min(255, int(round(x * 127)) + 128)) for x in vector)
+
+
+class VectorFile:
+    """dictionary.vec, next to the database: "IDVEC001", int32 dims, int32 count (little-endian), then per meaning
+    an int32 meaning id and `dims` quantized bytes. The phone maps it into memory and scans it for search by meaning."""
+    MAGIC = b"IDVEC001"
+
+    def __init__(self, path, dims=DIMENSIONS):
+        self.path, self.dims, self.count = path, dims, 0
+        self.file = open(path, "wb")
+        self.file.write(self.MAGIC + struct.pack("<ii", dims, 0))
+
+    def add(self, meaning_id, quantized):
+        assert len(quantized) == self.dims
+        self.file.write(struct.pack("<i", meaning_id) + quantized)
+        self.count += 1
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.file.seek(len(self.MAGIC))
+        self.file.write(struct.pack("<ii", self.dims, self.count))
+        self.file.close()
+
+
 def clean_etymology(text, word):
     """Drop Wiktionary's "Etymology tree" block, which ends with a line naming the English word itself."""
     if not text or not text.startswith("Etymology tree"):
@@ -662,7 +691,6 @@ def stage_assemble(db, args):
     CREATE TABLE phrase(word_id INTEGER NOT NULL, phrase_id INTEGER NOT NULL, PRIMARY KEY(word_id, phrase_id)) WITHOUT ROWID;
     CREATE TABLE phrase_example(word_id INTEGER NOT NULL, sentence TEXT NOT NULL, figurative INTEGER NOT NULL);
     CREATE INDEX phrase_example_word ON phrase_example(word_id);
-    CREATE TABLE meaning_vec(meaning_id INTEGER PRIMARY KEY, v BLOB NOT NULL);
     CREATE VIRTUAL TABLE meaning_fts USING fts4(content="", text, tokenize=porter);
     """)
     words = {}
@@ -697,6 +725,8 @@ def stage_assemble(db, args):
                              GROUP BY m.meaning ORDER BY min(s.id)""").fetchall()
     positions = {}
     with_plain = 0
+    vec_target = os.path.splitext(target)[0] + ".vec"
+    vectors = VectorFile(vec_target + ".tmp")
     for meaning, _ in progress(meanings, desc="assemble meanings", unit=" meanings"):
         rows = db.execute("""SELECT e.id, e.word, e.pos, e.source, s.definition, s.labels, s.example, s.synonyms, s.id
                              FROM meaning_of m JOIN sense s ON s.id = m.sense_id JOIN entry e ON e.id = s.entry_id
@@ -726,8 +756,7 @@ def stage_assemble(db, args):
                 out.execute("INSERT INTO meaning_source VALUES(?,?,?,?,?)", (mid, r[3], r[4], r[5], r[6]))
         vec = db.execute("SELECT v FROM vec WHERE sense_id = ?", (first[8],)).fetchone()
         if vec:
-            out.execute("INSERT INTO meaning_vec VALUES(?, ?)",
-                        (mid, bytes(max(0, min(255, int(round(x * 127)) + 128)) for x in unpack(vec[0]))))  # int8 offset
+            vectors.add(mid, quantize(unpack(vec[0])))
         out.execute("INSERT INTO meaning_fts(docid, text) VALUES(?, ?)",
                     (mid, searchable(" ".join(filter(None, [plain[0] if plain else None, first[4]])))))
     if os.path.isdir(args.webster):
@@ -739,9 +768,10 @@ def stage_assemble(db, args):
             out.execute("UPDATE meaning SET etymology_id = ? WHERE word_id = ? AND etymology_id IS NULL", (eid, wid))
         out.executemany("INSERT INTO usage_note VALUES(?, ?, 'webster1913')", notes)
         print(f"Webster's 1913: {len(webster_etymologies)} etymologies filled, {len(notes)} usage notes")
+    vectors.__exit__(None, None, None)
     stamp = time.strftime("%Y-%m-%d")
     out.executemany("INSERT INTO meta VALUES(?, ?)", [
-        ("schema_version", str(SCHEMA_VERSION)), ("built", stamp), ("vector", f"{DIMENSIONS} dims, uint8 = round(x*127)+128"),
+        ("schema_version", str(SCHEMA_VERSION)), ("built", stamp), ("vectors", f"dictionary.vec: {DIMENSIONS} dims per meaning, uint8 = round(x*127)+128"),
         ("sources", "Wiktionary English extract via kaikki.org (CC BY-SA 4.0); Open English WordNet 2025 (CC BY 4.0) "
                     "and Princeton WordNet 3.1 (WordNet License); MAGPIE corpus example sentences (CC BY 4.0), "
                     "drawn from the British National Corpus; Webster's Revised Unabridged Dictionary (1913, public domain) "
@@ -754,7 +784,8 @@ def stage_assemble(db, args):
     verify(out)
     out.close()
     os.replace(temp, target)
-    print(f"assemble done: {target}")
+    os.replace(vec_target + ".tmp", vec_target)
+    print(f"assemble done: {target} and {os.path.basename(vec_target)} ({vectors.count} meaning vectors)")
     print(f"  {len(words)} words, {len(meanings)} meanings, {with_plain} with an accepted plain definition, "
           f"{len(set(v for k, v in etymologies.items() if isinstance(k, int)))} etymologies")
 

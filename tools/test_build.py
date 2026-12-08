@@ -158,5 +158,27 @@ class WebsterAdditionsTest(unittest.TestCase):
         self.assertEqual([], notes)
 
 
+
+class VectorFileTest(unittest.TestCase):
+    def test_round_trip_and_nearest_meaning(self):
+        import os, struct, tempfile
+        from build_full_dictionary import VectorFile, quantize
+        path = os.path.join(tempfile.mkdtemp(), "dictionary.vec")
+        with VectorFile(path, dims=4) as f:
+            f.add(7, quantize([1.0, 0.0, 0.0, 0.0]))
+            f.add(9, quantize([0.0, 1.0, 0.0, 0.0]))
+        raw = open(path, "rb").read()
+        self.assertEqual(b"IDVEC001", raw[:8])
+        self.assertEqual((4, 2), struct.unpack("<ii", raw[8:16]))
+        self.assertEqual(16 + 2 * (4 + 4), len(raw))
+        first_id, = struct.unpack("<i", raw[16:20])
+        self.assertEqual(7, first_id)
+        self.assertEqual(bytes([255, 128, 128, 128]), raw[20:24])  # round(x * 127) + 128
+
+    def test_quantize_clamps(self):
+        from build_full_dictionary import quantize
+        self.assertEqual(bytes([0, 1, 128, 255]), quantize([-2.0, -1.0, 0.0, 2.0]))
+
+
 if __name__ == "__main__":
     unittest.main()

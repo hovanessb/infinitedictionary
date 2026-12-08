@@ -72,6 +72,15 @@ fun DictionaryScreen() {
         if (query.isNotBlank()) delay(120) // wait for a pause in typing
         val found = withContext(Dispatchers.IO) { dictionary.search(query) }
         results = found.takeIf { query.isNotBlank() }
+        // Several words read as a description: also look for meanings close to it, once the user pauses.
+        if (query.trim().split(Regex("\\s+")).size >= 2) {
+            val close = withContext(Dispatchers.IO) {
+                runCatching {
+                    SemanticSearch.get(context)?.search(query, 15)?.map { it.first }?.let(dictionary::summariesOf)
+                }.getOrNull().orEmpty()
+            }
+            if (close.isNotEmpty()) results = found.copy(close = close.distinctBy { it.word + it.gloss })
+        }
     }
     LaunchedEffect(selected, dictionary) {
         entry = if (dictionary == null) null else selected?.let {

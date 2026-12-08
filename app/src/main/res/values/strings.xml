@@ -58,4 +58,5 @@
     <string name="cancel">Cancel</string>
     <string name="explain_hint">Type or paste a sentence</string>
     <string name="find_hint">Describe the word, e.g. “a word for being stubborn”</string>
+    <string name="close_in_meaning">Close in meaning</string>
 </resources>

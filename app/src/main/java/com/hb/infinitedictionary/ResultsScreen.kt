@@ -41,7 +41,18 @@ fun ResultsScreen(query: String, results: SearchResults, onAssist: (AssistantReq
                 }
             }
         }
-        if (results.words.isEmpty() && results.meanings.isEmpty()) {
+        if (results.close.isNotEmpty()) {
+            item {
+                Text(
+                    stringResource(R.string.close_in_meaning),
+                    Modifier.padding(start = 22.dp, top = 12.dp, bottom = 4.dp),
+                    style = type.headlineMedium,
+                    color = colors.onBackground,
+                )
+            }
+            items(results.close, key = { "c" + it.word + it.gloss.hashCode() }) { ResultRow(it, onOpen) }
+        }
+        if (results.words.isEmpty() && results.meanings.isEmpty() && results.close.isEmpty()) {
             item { Text(stringResource(R.string.no_results), Modifier.padding(22.dp), style = type.bodyLarge, color = colors.onBackground) }
         }
         items(results.words, key = { "w" + it.word }) { ResultRow(it, onOpen) }

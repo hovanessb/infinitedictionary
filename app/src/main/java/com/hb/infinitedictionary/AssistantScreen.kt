@@ -111,8 +111,13 @@ fun AssistantScreen(request: AssistantRequest, dictionary: Dictionary, onOpenWor
                 send(request.sentence, Grounding.explainSentence(request.sentence, entries))
             }
             is AssistantRequest.FindWord -> {
-                val found = withContext(Dispatchers.IO) { dictionary.search(request.description) }
-                val candidates = (found.meanings + found.words).distinctBy { it.word }.take(30)
+                val candidates = withContext(Dispatchers.IO) {
+                    val byMeaning = runCatching {
+                        SemanticSearch.get(context)?.search(request.description, 20)?.map { it.first }?.let(dictionary::summariesOf)
+                    }.getOrNull().orEmpty()
+                    val found = dictionary.search(request.description)
+                    (byMeaning + found.meanings + found.words).distinctBy { it.word }.take(30)
+                }
                 sources += candidates.map { it.word }
                 send(request.description, Grounding.findWord(request.description, candidates))
             }

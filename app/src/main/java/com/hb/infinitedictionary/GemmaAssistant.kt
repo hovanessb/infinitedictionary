@@ -52,7 +52,7 @@ class GemmaAssistant private constructor(private val engine: Engine, val usesTpu
             return tpu ?: File(folder, CPU_MODEL).takeIf { it.exists() }
         }
 
-        private fun isTensorG5() = Build.SOC_MODEL.contains("Tensor G5", ignoreCase = true) ||
+        fun isTensorG5() = Build.SOC_MODEL.contains("Tensor G5", ignoreCase = true) ||
             Build.SOC_MODEL.contains("Tensor_G5", ignoreCase = true)
 
         @Volatile private var instance: GemmaAssistant? = null

@@ -1,0 +1,54 @@
+package com.hb.infinitedictionary
+
+import android.content.Context
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.EmbeddingEngine
+import com.google.ai.edge.litertlm.EmbeddingEngineConfig
+import com.google.ai.edge.litertlm.EmbeddingOptions
+import com.google.ai.edge.litertlm.InputData
+import java.io.File
+
+/**
+ * Search by meaning: EmbeddingGemma turns what you type into a vector, and [VectorIndex] finds the meanings whose
+ * vectors are closest, so "someone who won't change their mind" finds "obstinate" with no words in common.
+ * Needs dictionary.vec next to the dictionary, and the EmbeddingGemma model in models/.
+ */
+class SemanticSearch private constructor(private val engine: EmbeddingEngine, private val index: VectorIndex) {
+    private val options = EmbeddingOptions(normalize = true, insertSpecialTokens = null, outputSize = index.dims)
+
+    /** (meaning id, similarity) pairs, best first. */
+    fun search(text: String, limit: Int = 30): List<Pair<Long, Float>> {
+        val query = synchronized(engine) {
+            engine.computeEmbedding(listOf(InputData.Text(text.trim())), options).embedding
+        }
+        return index.search(query, limit)
+    }
+
+    companion object {
+        const val TPU_MODEL = "embeddinggemma-2-text-270m_Google_Tensor_G5.litertlm"
+        const val CPU_MODEL = "embeddinggemma-2-text-270m.litertlm"
+        const val VECTORS = "dictionary.vec"
+
+        @Volatile private var instance: SemanticSearch? = null
+        @Volatile private var unavailable = false
+
+        /** Null when the model or the vector file is not on this device. Loads once; call from a background thread. */
+        fun get(context: Context): SemanticSearch? {
+            if (unavailable) return null
+            return instance ?: synchronized(this) {
+                instance ?: load(context.applicationContext).also { instance = it; unavailable = it == null }
+            }
+        }
+
+        private fun load(context: Context): SemanticSearch? {
+            val vectors = File(Dictionary.file(context).parentFile, VECTORS).takeIf { it.exists() } ?: return null
+            val folder = GemmaAssistant.modelFolder(context)
+            val tpu = File(folder, TPU_MODEL).takeIf { it.exists() && GemmaAssistant.isTensorG5() }
+            val model = tpu ?: File(folder, CPU_MODEL).takeIf { it.exists() } ?: return null
+            val backend = if (tpu != null) Backend.NPU(nativeLibraryDir = context.applicationInfo.nativeLibraryDir) else Backend.CPU()
+            val engine = EmbeddingEngine(EmbeddingEngineConfig(modelPath = model.path, backend = backend, cacheDir = context.cacheDir.path))
+            engine.initialize()
+            return SemanticSearch(engine, VectorIndex.open(vectors))
+        }
+    }
+}

@@ -33,7 +33,11 @@ data class Entry(
 )
 data class UsageExample(val sentence: String, val figurative: Boolean)
 data class WordSummary(val word: String, val partsOfSpeech: List<String>, val gloss: String)
-data class SearchResults(val words: List<WordSummary> = emptyList(), val meanings: List<WordSummary> = emptyList())
+data class SearchResults(
+    val words: List<WordSummary> = emptyList(),
+    val meanings: List<WordSummary> = emptyList(),
+    val close: List<WordSummary> = emptyList(),
+)
 
 /** The part of speech with the most meanings comes first; meanings keep the dictionary's order. */
 fun Entry.byPartOfSpeech(): List<Pair<String, List<Meaning>>> =
@@ -101,6 +105,18 @@ class Dictionary private constructor(private val db: SQLiteDatabase) : Lexicon {
         return db.rawQuery(sql, arrayOf(match)).use { c ->
             buildList { while (c.moveToNext()) add(WordSummary(c.getString(0), listOf(c.getString(1)), c.getString(2))) }
         }
+    }
+
+    /** One line per meaning, in the order given: its word, part of speech, and plain (or dictionary) wording. */
+    fun summariesOf(meaningIds: List<Long>): List<WordSummary> {
+        if (meaningIds.isEmpty()) return emptyList()
+        val marks = meaningIds.joinToString(",") { "?" }
+        val rows = db.rawQuery(
+            """SELECT m.id, w.word, m.pos, coalesce(m.plain, m.definition) FROM meaning m JOIN word w ON w.id = m.word_id
+               WHERE m.id IN ($marks)""",
+            meaningIds.map { it.toString() }.toTypedArray(),
+        ).use { c -> buildMap { while (c.moveToNext()) put(c.getLong(0), WordSummary(c.getString(1), listOf(c.getString(2)), c.getString(3))) } }
+        return meaningIds.mapNotNull { rows[it] }
     }
 
     /** The whole entry for exactly this spelling. */

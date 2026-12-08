@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Build the app, copy the dictionary and models to a connected device or emulator, run the on-device tests,
+# then open the app. Works offline once the build inputs are on this computer.
+#
+#   tools/install-on-device.sh               dictionary, vector file and EmbeddingGemma (search by meaning)
+#   tools/install-on-device.sh --with-gemma  also the Gemma chat model for the assistant (2.6-3.2 GB)
+#   tools/install-on-device.sh --skip-tests  install and open only
+#
+# On a Pixel 10 (Tensor G5) it copies the TPU builds of the models; elsewhere the CPU builds.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DATA="${DATA:-$HOME/android-dev}"
+APP=com.hb.infinitedictionary
+ADB="${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb"
+with_gemma=0; skip_tests=0
+for arg in "$@"; do
+  case "$arg" in
+    --with-gemma) with_gemma=1 ;;
+    --skip-tests) skip_tests=1 ;;
+    *) echo "unknown option: $arg"; exit 2 ;;
+  esac
+done
+say() { printf '\n== %s\n' "$*"; }
+die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
+
+say "Waiting for any dictionary build to finish"
+lock="$DATA/work/.build.lock"
+if [ -f "$lock" ]; then
+  # The build holds this lock while it runs; taking it ourselves means it has finished.
+  flock "$lock" true
+fi
+[ -f "$DATA/work/dictionary.db" ] || die "no dictionary at $DATA/work/dictionary.db; run tools/build.sh first"
+[ -f "$DATA/work/dictionary.vec" ] || echo "Note: no dictionary.vec yet; search by meaning will be off. Run: tools/build.sh --stage assemble"
+ls -l "$DATA/work/dictionary.db" "$DATA/work/dictionary.vec" 2>/dev/null || true
+
+say "Device"
+"$ADB" start-server >/dev/null
+device=$("$ADB" devices | awk 'NR>1 && $2=="device" {print $1; exit}')
+[ -n "$device" ] || die "no device or emulator connected. Start one, e.g.: ~/Android/Sdk/emulator/emulator -avd Medium_Phone_API_37.0 &"
+A=("$ADB" -s "$device")
+until [ "$("${A[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
+soc=$("${A[@]}" shell getprop ro.soc.model | tr -d '\r')
+echo "Using $device ($soc)"
+if [[ "$soc" == *"Tensor G5"* || "$soc" == *"Tensor_G5"* ]]; then
+  embed=embeddinggemma-2-text-270m_Google_Tensor_G5.litertlm; gemma=gemma-4-E2B-it_Google_Tensor_G5.litertlm
+else
+  embed=embeddinggemma-2-text-270m.litertlm; gemma=gemma-4-E2B-it.litertlm
+fi
+
+say "Building the app and its tests"
+cd "$ROOT"
+[ -f "$DATA/env.sh" ] && source "$DATA/env.sh"
+./gradlew --offline -q :app:assembleDebug :app:assembleDebugAndroidTest
+
+say "Installing"
+"${A[@]}" install -r app/build/outputs/apk/debug/app-debug.apk
+"${A[@]}" shell am force-stop "$APP"
+FILES="/sdcard/Android/data/$APP/files"
+"${A[@]}" shell mkdir -p "$FILES/models"
+
+push() {  # copy a file unless the device already has one of the same size
+  local src=$1 dest=$2
+  [ -f "$src" ] || { echo "  missing on this computer: $src (skipped)"; return; }
+  local here there
+  here=$(stat -c %s "$src"); there=$("${A[@]}" shell stat -c %s "$dest" 2>/dev/null | tr -d '\r' || true)
+  if [ "$here" = "$there" ]; then echo "  up to date: $(basename "$dest")"; else "${A[@]}" push "$src" "$dest" | tail -1; fi
+}
+push "$DATA/work/dictionary.db" "$FILES/dictionary.db"
+push "$DATA/work/dictionary.vec" "$FILES/dictionary.vec"
+push "$DATA/models/$embed" "$FILES/models/$embed"
+[ $with_gemma = 1 ] && push "$DATA/models/$gemma" "$FILES/models/$gemma"
+
+if [ $skip_tests = 0 ]; then
+  say "On-device tests"
+  "${A[@]}" install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk >/dev/null
+  "${A[@]}" logcat -c
+  "${A[@]}" shell am instrument -w "$APP.test/androidx.test.runner.AndroidJUnitRunner" | tail -12
+  "${A[@]}" logcat -d -s System.out:I | grep -o 'semantic search took.*' | tail -1 || echo "  (search by meaning was not tested: model or vector file missing)"
+fi
+
+say "Opening the app"
+"${A[@]}" shell am start -W -n "$APP/.MainActivity" | grep -E 'Status|TotalTime'
+echo
+echo "Done. Try typing several words in search, e.g. \"someone who refuses to change their mind\","
+echo "and look for the \"Close in meaning\" section."
