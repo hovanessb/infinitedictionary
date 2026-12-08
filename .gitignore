@@ -52,3 +52,9 @@ venv/
 
 # The owner's separate subject dictionary is confidential and is never stored here.
 /private/
+
+# Source texts placed by hand; they belong in ~/android-dev/downloads
+tools/websters*.txt
+tools/*.epub
+tools/pg6[0-9][0-9].txt
+tools/*.html
