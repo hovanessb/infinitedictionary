@@ -2,9 +2,10 @@
 # Build the app, copy the dictionary and models to a connected device or emulator, run the on-device tests,
 # then open the app. Works offline once the build inputs are on this computer.
 #
-#   tools/install-on-device.sh               dictionary, vector file and EmbeddingGemma (search by meaning)
-#   tools/install-on-device.sh --with-gemma  also the Gemma chat model for the assistant (2.6-3.2 GB)
-#   tools/install-on-device.sh --skip-tests  install and open only
+#   tools/install-on-device.sh                  everything: dictionary, meaning vectors, EmbeddingGemma (search by
+#                                               meaning) and Gemma (the assistant); about 4.3 GB on a Pixel 10
+#   tools/install-on-device.sh --without-gemma  everything except the large Gemma chat model
+#   tools/install-on-device.sh --skip-tests     install and open only
 #
 # On a Pixel 10 (Tensor G5) it copies the TPU builds of the models; elsewhere the CPU builds.
 set -euo pipefail
@@ -13,10 +14,11 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DATA="${DATA:-$HOME/android-dev}"
 APP=com.hb.infinitedictionary
 ADB="${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb"
-with_gemma=0; skip_tests=0
+with_gemma=1; skip_tests=0
 for arg in "$@"; do
   case "$arg" in
-    --with-gemma) with_gemma=1 ;;
+    --without-gemma) with_gemma=0 ;;
+    --with-gemma) with_gemma=1 ;;  # the default; kept so older instructions still work
     --skip-tests) skip_tests=1 ;;
     *) echo "unknown option: $arg"; exit 2 ;;
   esac
@@ -69,7 +71,7 @@ push() {  # copy a file unless the device already has one of the same size
 push "$DATA/work/dictionary.db" "$FILES/dictionary.db"
 push "$DATA/work/dictionary.vec" "$FILES/dictionary.vec"
 push "$DATA/models/$embed" "$FILES/models/$embed"
-[ $with_gemma = 1 ] && push "$DATA/models/$gemma" "$FILES/models/$gemma"
+if [ $with_gemma = 1 ]; then push "$DATA/models/$gemma" "$FILES/models/$gemma"; fi
 
 if [ $skip_tests = 0 ]; then
   say "On-device tests"
