@@ -133,7 +133,10 @@ class Dictionary private constructor(private val db: SQLiteDatabase) : Lexicon {
         val etymologies = meanings.mapNotNull { it.etymologyId }.distinct().mapNotNull(::etymology)
         val phrases = db.rawQuery(
             """SELECT p.word FROM phrase x JOIN word p ON p.id = x.phrase_id WHERE x.word_id = ?
-               ORDER BY p.priority DESC, p.norm LIMIT $PHRASE_LIMIT""",
+               ORDER BY EXISTS (SELECT 1 FROM meaning m WHERE m.word_id = p.id
+                                AND (m.labels LIKE '%idiomatic%' OR m.pos IN ('phrase', 'proverb'))) DESC,
+                        p.priority DESC, p.norm
+               LIMIT $PHRASE_LIMIT""",
             arrayOf(wordId.toString()),
         ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
         val examples = db.rawQuery(
@@ -143,19 +146,21 @@ class Dictionary private constructor(private val db: SQLiteDatabase) : Lexicon {
         return Entry(word, ipa, meanings, etymologies, phrases, examples)
     }
 
-    /** The entry a tapped word leads to: the exact spelling, then any capitalization, then its base form (ran -> run). */
+    /**
+     * The entry a tapped word leads to: among the exact spelling, other capitalizations and base forms
+     * (ran -> run, geese -> goose), the most common one, so a rare homograph does not hide the word meant.
+     */
     override fun resolve(token: String): String? {
         val key = normalize(token)
         if (key.isEmpty()) return null
-        db.rawQuery("SELECT word FROM word WHERE word = ?", arrayOf(token)).use { if (it.moveToFirst()) return it.getString(0) }
-        db.rawQuery("SELECT word FROM word WHERE norm = ? ORDER BY word <> ?, priority DESC LIMIT 1", arrayOf(key, key)).use {
-            if (it.moveToFirst()) return it.getString(0)
-        }
-        db.rawQuery(
-            "SELECT w.word FROM form f JOIN word w ON w.id = f.word_id WHERE f.norm = ? ORDER BY w.priority DESC LIMIT 1",
-            arrayOf(key),
-        ).use { if (it.moveToFirst()) return it.getString(0) }
-        return null
+        val sql = """
+            SELECT word FROM (
+                SELECT word, priority, word = ? AS exact FROM word WHERE norm = ?
+                UNION ALL
+                SELECT w.word, w.priority, 0 FROM form f JOIN word w ON w.id = f.word_id WHERE f.norm = ?
+            ) ORDER BY priority DESC, exact DESC LIMIT 1
+        """.trimIndent()
+        return db.rawQuery(sql, arrayOf(token, key, key)).use { if (it.moveToFirst()) it.getString(0) else null }
     }
 
     private fun sourcesOf(meaningId: Long): List<SourceText> =
@@ -186,7 +191,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) : Lexicon {
         private const val SCHEMA_VERSION = "1"
         private const val WORD_LIMIT = 30
         private const val MEANING_LIMIT = 25
-        private const val PHRASE_LIMIT = 40
+        private const val PHRASE_LIMIT = 60
 
         /** Copied over USB during development; part of the OS image later. Private to this app. */
         fun file(context: Context) = File(context.getExternalFilesDir(null), FILE_NAME)
