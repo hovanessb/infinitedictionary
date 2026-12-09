@@ -83,7 +83,7 @@ fun EntryScreen(entry: Entry, trail: Trail, actions: EntryActions) {
                 entry.ipa?.let {
                     Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Button(
+                if (GEMMA_FEATURES) Button(
                     onClick = { actions.onAsk(entry.word) },
                     modifier = Modifier.padding(top = 12.dp).heightIn(min = 48.dp),
                     shape = RoundedCornerShape(6.dp),

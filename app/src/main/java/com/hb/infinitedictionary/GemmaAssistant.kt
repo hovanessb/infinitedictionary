@@ -56,13 +56,13 @@ class GemmaAssistant private constructor(private val engine: Engine, val usesTpu
             return tpu ?: File(folder, CPU_MODEL).takeIf { it.exists() }
         }
 
-        fun isTensorG5() = Build.SOC_MODEL.contains("Tensor G5", ignoreCase = true) ||
-            Build.SOC_MODEL.contains("Tensor_G5", ignoreCase = true)
+        fun isTensorG5() = Build.VERSION.SDK_INT >= 31 &&
+            (Build.SOC_MODEL.contains("Tensor G5", ignoreCase = true) || Build.SOC_MODEL.contains("Tensor_G5", ignoreCase = true))
 
         @Volatile private var instance: GemmaAssistant? = null
 
         /** Loads the model the first time (several seconds). Call from a background thread. */
-        fun get(context: Context): GemmaAssistant? = instance ?: synchronized(this) {
+        fun get(context: Context): GemmaAssistant? = if (!GEMMA_FEATURES) null else instance ?: synchronized(this) {
             instance ?: load(context.applicationContext)?.also { instance = it }
         }
 

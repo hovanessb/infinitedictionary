@@ -36,7 +36,7 @@ class SemanticSearch private constructor(private val engine: EmbeddingEngine, pr
 
         /** Null when the model or the vector file is not on this device. Loads once; call from a background thread. */
         fun get(context: Context): SemanticSearch? {
-            if (unavailable) return null
+            if (unavailable || !GEMMA_FEATURES) return null
             return instance ?: synchronized(this) {
                 instance ?: load(context.applicationContext).also { instance = it; unavailable = it == null }
             }

@@ -69,7 +69,7 @@ fun HomeScreen(wordCount: Long, log: ReadingLog, onAssist: (AssistantRequest) ->
             style = type.bodyLarge,
             color = colors.onSurfaceVariant,
         )
-        AskGemma(onAssist)
+        if (GEMMA_FEATURES) AskGemma(onAssist)
         ReadingCounts(log)
         TextButton(onClick = { showLicenses = !showLicenses }, Modifier.padding(top = 20.dp)) {
             Text(stringResource(R.string.credits), style = type.bodySmall, color = colors.onSurfaceVariant)

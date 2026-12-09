@@ -80,9 +80,12 @@ private class SqliteCounts(context: Context) : CountStore,
     }
 
     override fun addLookup(day: LocalDate) {
-        writableDatabase.execSQL(
-            "INSERT INTO lookup VALUES(?, 1) ON CONFLICT(day) DO UPDATE SET words = words + 1", arrayOf(day.toString()),
-        )
+        // Two statements rather than an upsert, which SQLite only gained in 3.24 (Android 11).
+        writableDatabase.apply {
+            insertWithOnConflict("lookup", null, ContentValues().apply { put("day", day.toString()); put("words", 0) },
+                                 SQLiteDatabase.CONFLICT_IGNORE)
+            execSQL("UPDATE lookup SET words = words + 1 WHERE day = ?", arrayOf(day.toString()))
+        }
     }
 
     override fun setMark(day: LocalDate, kind: Mark, key: String, on: Boolean) {

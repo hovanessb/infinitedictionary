@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 fun ResultsScreen(query: String, results: SearchResults, onAssist: (AssistantRequest) -> Unit, onOpen: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    val manyWords = query.trim().split(Regex("\\s+")).size >= 3
+    val manyWords = GEMMA_FEATURES && query.trim().split(Regex("\\s+")).size >= 3
     LazyColumn(Modifier.fillMaxSize()) {
         if (manyWords) {
             item {
