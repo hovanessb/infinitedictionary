@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 
 private val Cloth = RoundedCornerShape(4.dp)
 private const val SIDE_SPINES_MAX = 4 // beyond this, the spines move to a shelf above the open one
+private const val NARROW_SIDE_SPINES_MAX = 2
 private const val SYNONYMS_SHOWN = 6
 
 /** What the entry reports back: words tapped, and what was read, for the daily counts. */
@@ -77,7 +78,7 @@ fun EntryScreen(entry: Entry, trail: Trail, actions: EntryActions) {
                 Text(
                     entry.word,
                     Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.displayLarge,
+                    style = if (entry.word.length > 14) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 entry.ipa?.let {
@@ -115,7 +116,8 @@ fun EntryScreen(entry: Entry, trail: Trail, actions: EntryActions) {
 @Composable
 private fun Shelf(word: String, groups: List<Pair<String, List<Meaning>>>, actions: EntryActions) {
     var open by rememberSaveable { mutableIntStateOf(0) }
-    if (groups.size <= SIDE_SPINES_MAX) {
+    // Spines beside the open part of speech cost width; on a narrow phone keep that for words with few of them.
+    if (groups.size <= if (LocalNarrow.current) NARROW_SIDE_SPINES_MAX else SIDE_SPINES_MAX) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp).animateContentSize().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(4.dp),

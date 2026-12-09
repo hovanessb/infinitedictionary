@@ -6,6 +6,11 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -51,6 +56,7 @@ private fun style(size: Int, lineHeight: Int, italic: Boolean = false) = TextSty
 
 private val LineageTypography = Typography(
     displayLarge = style(50, 56),
+    headlineLarge = style(36, 42),
     headlineMedium = style(24, 30, italic = true),
     titleLarge = style(26, 30),
     titleMedium = style(20, 24, italic = true),
@@ -78,11 +84,23 @@ fun clothFor(partOfSpeech: String): Color = when (partOfSpeech) {
     else -> Color(0xFF3C4850)
 }
 
+/** Narrower than most current phones (e.g. 360 dp on a Moto G): layouts stack instead of sitting side by side. */
+val LocalNarrow = staticCompositionLocalOf { false }
+
+private val NarrowTypography = LineageTypography.copy(
+    displayLarge = style(40, 46),
+    headlineLarge = style(30, 36),
+    headlineMedium = style(22, 28, italic = true),
+)
+
 @Composable
 fun LineageTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
-        typography = LineageTypography,
-        content = content,
-    )
+    val narrow = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } < 400.dp
+    CompositionLocalProvider(LocalNarrow provides narrow) {
+        MaterialTheme(
+            colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
+            typography = if (narrow) NarrowTypography else LineageTypography,
+            content = content,
+        )
+    }
 }
