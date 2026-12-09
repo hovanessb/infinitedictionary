@@ -1,4 +1,5 @@
 import java.util.Base64
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -21,8 +22,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Release builds are signed with a key kept outside the repository (never commit it). Without the file they
+    // build unsigned. Location: ~/android-dev/keys/keystore.properties, or the INFINITE_DICTIONARY_KEYS variable.
+    val keys = file(System.getenv("INFINITE_DICTIONARY_KEYS") ?: "${System.getProperty("user.home")}/android-dev/keys/keystore.properties")
+    if (keys.exists()) {
+        val props = Properties().apply { keys.inputStream().use(::load) }
+        signingConfigs {
+            create("release") {
+                storeFile = file(props.getProperty("storeFile"))
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (keys.exists()) signingConfig = signingConfigs.getByName("release")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
