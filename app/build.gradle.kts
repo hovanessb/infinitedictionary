@@ -13,7 +13,8 @@ android {
 
     defaultConfig {
         applicationId = "com.hb.infinitedictionary"
-        minSdk = 37
+        // lite-android7: runs on Android 7.1 (e.g. a Moto G 2014 with LineageOS), without the Gemma features.
+        minSdk = 25
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
@@ -29,10 +30,16 @@ android {
             }
         }
     }
+    packaging {
+        // The Gemma runtime ships only 64-bit native libraries; with them in the package, Android refuses to
+        // install on a 32-bit phone. This branch does not use them.
+        jniLibs { excludes += "**/*.so" }
+    }
     buildFeatures {
         compose = true
     }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true  // java.time on Android 7
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
@@ -46,6 +53,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
     implementation(libs.litertlm.android)
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
