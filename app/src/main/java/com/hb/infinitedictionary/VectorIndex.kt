@@ -57,7 +57,7 @@ class VectorIndex private constructor(private val buffer: MappedByteBuffer, val 
         fun open(file: File): VectorIndex {
             val buffer = RandomAccessFile(file, "r").use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, it.length()) }
             buffer.order(ByteOrder.LITTLE_ENDIAN)
-            val magic = ByteArray(8).also { buffer.get(0, it) }
+            val magic = ByteArray(8) { buffer.get(it) }  // absolute reads: ByteBuffer.get(index, array) needs Android 15
             check(String(magic) == "IDVEC001") { "${file.name} is not a dictionary vector file" }
             val dims = buffer.getInt(8)
             val count = buffer.getInt(12)
