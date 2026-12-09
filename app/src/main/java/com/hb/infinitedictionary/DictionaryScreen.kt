@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -169,7 +170,8 @@ private fun SearchBar(query: String, onChange: (String) -> Unit) {
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (query.isEmpty()) {
-                    Text(stringResource(R.string.search_label), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                    Text(stringResource(R.string.search_label), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant,
+                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 field()
             }

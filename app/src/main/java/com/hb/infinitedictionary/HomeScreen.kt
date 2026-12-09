@@ -39,6 +39,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -102,10 +105,20 @@ private fun ReadingCounts(log: ReadingLog) {
     var showHistory by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.padding(top = 28.dp)) {
         Text(stringResource(R.string.today), Modifier.semantics { heading() }, style = type.headlineMedium, color = colors.onBackground)
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Count(today.words, stringResource(R.string.words_looked_up))
-            Count(today.definitions, stringResource(R.string.definitions_cleared))
-            Count(today.derivations, stringResource(R.string.derivations_read))
+        val counts = listOf(
+            today.words to stringResource(R.string.words_looked_up),
+            today.definitions to stringResource(R.string.definitions_cleared),
+            today.derivations to stringResource(R.string.derivations_read),
+        )
+        if (LocalNarrow.current) {
+            // One count per line: three columns leave too little room for the labels on a narrow phone.
+            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                counts.forEach { (value, label) -> CountLine(value, label) }
+            }
+        } else {
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                counts.forEach { (value, label) -> Count(value, label) }
+            }
         }
         OutlinedButton(onClick = { confirmReset = true }, Modifier.padding(top = 12.dp).heightIn(min = 44.dp),
                        shape = RoundedCornerShape(6.dp)) {
@@ -151,6 +164,16 @@ private fun todayFrom(history: List<DayCounts>): DayCounts {
 }
 
 @Composable
+private fun CountLine(value: Int, label: String) {
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text("%,d".format(value), Modifier.widthIn(min = 56.dp).alignByBaseline(),
+             style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+        Text(label, Modifier.alignByBaseline(), style = MaterialTheme.typography.bodyLarge,
+             color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
 private fun Count(value: Int, label: String) {
     Column {
         Text("%,d".format(value), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
@@ -167,7 +190,8 @@ private fun AskGemma(onAssist: (AssistantRequest) -> Unit) {
     Column(Modifier.padding(top = 28.dp)) {
         Text(stringResource(R.string.assistant_title), Modifier.semantics { heading() },
              style = MaterialTheme.typography.headlineMedium, color = colors.onBackground)
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(true to R.string.explain_sentence, false to R.string.find_word).forEach { (explain, label) ->
                 Button(
                     onClick = { text = ""; asking = explain },
