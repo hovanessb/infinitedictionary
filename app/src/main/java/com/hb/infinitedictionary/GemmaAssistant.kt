@@ -14,7 +14,7 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import java.io.File
 
 /**
- * Gemma on the phone. The model files are copied to the app's private folder (models/) during development and
+ * Gemma on the phone. The model files are copied to the app's private folder during development and
  * built into the OS image later. Conversations live only in memory: nothing is written to storage.
  */
 class GemmaAssistant private constructor(private val engine: Engine, val usesTpu: Boolean) : AutoCloseable {
@@ -43,7 +43,11 @@ class GemmaAssistant private constructor(private val engine: Engine, val usesTpu
         const val TPU_MODEL = "gemma-4-E2B-it_Google_Tensor_G5.litertlm"
         const val CPU_MODEL = "gemma-4-E2B-it.litertlm"
 
-        fun modelFolder(context: Context) = File(context.getExternalFilesDir(null), "models")
+        /**
+         * Models sit directly in the app's own folder, next to the dictionary. A subfolder made by adb would be
+         * owned by the shell user, and Android's storage rules then hide its contents from the app.
+         */
+        fun modelFolder(context: Context): File = requireNotNull(context.getExternalFilesDir(null))
 
         /** The model this device would use, or null when none has been copied over. */
         fun modelFor(context: Context): File? {

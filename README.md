@@ -68,9 +68,9 @@ to the app's private folder (uninstalling the app deletes them):
 adb push ~/android-dev/work/dictionary.db /sdcard/Android/data/com.hb.infinitedictionary/files/dictionary.db
 
 # Pixel 10 (Tensor G5): runs on the TPU
-adb push ~/android-dev/models/gemma-4-E2B-it_Google_Tensor_G5.litertlm /sdcard/Android/data/com.hb.infinitedictionary/files/models/
+adb push ~/android-dev/models/gemma-4-E2B-it_Google_Tensor_G5.litertlm /sdcard/Android/data/com.hb.infinitedictionary/files/
 # Other devices: runs on the CPU, slowly
-adb push ~/android-dev/models/gemma-4-E2B-it.litertlm /sdcard/Android/data/com.hb.infinitedictionary/files/models/
+adb push ~/android-dev/models/gemma-4-E2B-it.litertlm /sdcard/Android/data/com.hb.infinitedictionary/files/
 ```
 
 Without the dictionary the app says where to copy it; without a model the assistant says it is not installed.

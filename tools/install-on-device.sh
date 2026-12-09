@@ -59,7 +59,9 @@ say "Installing"
 "${A[@]}" install -r app/build/outputs/apk/debug/app-debug.apk
 "${A[@]}" shell am force-stop "$APP"
 FILES="/sdcard/Android/data/$APP/files"
-"${A[@]}" shell mkdir -p "$FILES/models"
+"${A[@]}" shell mkdir -p "$FILES"
+# Models go next to the dictionary: the app cannot read a subfolder that adb created. Remove one left by older runs.
+"${A[@]}" shell rm -rf "$FILES/models"
 
 push() {  # copy a file unless the device already has one of the same size
   local src=$1 dest=$2
@@ -70,8 +72,8 @@ push() {  # copy a file unless the device already has one of the same size
 }
 push "$DATA/work/dictionary.db" "$FILES/dictionary.db"
 push "$DATA/work/dictionary.vec" "$FILES/dictionary.vec"
-push "$DATA/models/$embed" "$FILES/models/$embed"
-if [ $with_gemma = 1 ]; then push "$DATA/models/$gemma" "$FILES/models/$gemma"; fi
+push "$DATA/models/$embed" "$FILES/$embed"
+if [ $with_gemma = 1 ]; then push "$DATA/models/$gemma" "$FILES/$gemma"; fi
 
 if [ $skip_tests = 0 ]; then
   say "On-device tests"

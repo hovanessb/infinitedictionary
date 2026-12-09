@@ -1,6 +1,7 @@
 package com.hb.infinitedictionary
 
 import android.content.Context
+import android.util.Log
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.EmbeddingEngine
 import com.google.ai.edge.litertlm.EmbeddingEngineConfig
@@ -28,6 +29,7 @@ class SemanticSearch private constructor(private val engine: EmbeddingEngine, pr
         const val TPU_MODEL = "embeddinggemma-2-text-270m_Google_Tensor_G5.litertlm"
         const val CPU_MODEL = "embeddinggemma-2-text-270m.litertlm"
         const val VECTORS = "dictionary.vec"
+        private const val TAG = "SemanticSearch"
 
         @Volatile private var instance: SemanticSearch? = null
         @Volatile private var unavailable = false
@@ -41,10 +43,13 @@ class SemanticSearch private constructor(private val engine: EmbeddingEngine, pr
         }
 
         private fun load(context: Context): SemanticSearch? {
-            val vectors = File(Dictionary.file(context).parentFile, VECTORS).takeIf { it.exists() } ?: return null
+            val vectors = File(Dictionary.file(context).parentFile, VECTORS)
+            if (!vectors.exists()) return null.also { Log.w(TAG, "no ${vectors.path}") }
             val folder = GemmaAssistant.modelFolder(context)
             val tpu = File(folder, TPU_MODEL).takeIf { it.exists() && GemmaAssistant.isTensorG5() }
-            val model = tpu ?: File(folder, CPU_MODEL).takeIf { it.exists() } ?: return null
+            val model = tpu ?: File(folder, CPU_MODEL).takeIf { it.exists() }
+                ?: return null.also { Log.w(TAG, "no model in ${folder.path}: ${folder.list()?.toList()}") }
+            Log.i(TAG, "loading ${model.name} on ${if (tpu != null) "TPU" else "CPU"}")
             val backend = if (tpu != null) Backend.NPU(nativeLibraryDir = context.applicationInfo.nativeLibraryDir) else Backend.CPU()
             val engine = EmbeddingEngine(EmbeddingEngineConfig(modelPath = model.path, backend = backend, cacheDir = context.cacheDir.path))
             engine.initialize()
