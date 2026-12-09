@@ -10,3 +10,7 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+# Keep classes in their own packages. R8 otherwise moved some into the root package, where a subclass of a
+# package-private Kotlin class fails on Android 7 ("IllegalAccessError: ... is inaccessible"). Newer Android
+# versions accept it, so this only showed on the lite-android7 build.
+-keeppackagenames **
