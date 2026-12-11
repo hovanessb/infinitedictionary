@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
@@ -67,11 +68,15 @@ class EntryActions(
     val isMarked: (Mark, String) -> Boolean,
     val onMark: (Mark, String, Boolean) -> Unit,
     val onAsk: (String) -> Unit,
+    val level: Level = Level.COLLEGE,
 )
 
 @Composable
-fun EntryScreen(entry: Entry, trail: Trail, actions: EntryActions) {
-    key(entry.word) {
+fun EntryScreen(full: Entry, trail: Trail, actions: EntryActions) {
+    key(full.word) {
+        var showAll by rememberSaveable { mutableStateOf(false) }
+        val entry = if (showAll) full else actions.level.view(full)
+        val hidden = full.meanings.size - entry.meanings.size
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             if (trail.words.size > 1) Breadcrumbs(trail, actions.onCrumb)
             Column(Modifier.padding(start = 22.dp, top = 28.dp, end = 22.dp, bottom = 14.dp)) {
@@ -96,7 +101,20 @@ fun EntryScreen(entry: Entry, trail: Trail, actions: EntryActions) {
                     Text(stringResource(R.string.ask_about_word), style = MaterialTheme.typography.bodyLarge)
                 }
             }
-            Shelf(entry.word, entry.byPartOfSpeech(), actions)
+            Shelf(entry.word, entry.byPartOfSpeech(), actions, wording = showAll || !actions.level.simple)
+            if (hidden > 0 || showAll && actions.level != Level.COLLEGE) {
+                OutlinedButton(
+                    onClick = { showAll = !showAll },
+                    modifier = Modifier.padding(start = 22.dp, top = 12.dp).heightIn(min = 44.dp),
+                    shape = RoundedCornerShape(6.dp),
+                ) {
+                    Text(
+                        if (showAll) stringResource(R.string.show_fewer, stringResource(actions.level.label))
+                        else pluralStringResource(R.plurals.show_all_meanings, full.meanings.size, full.meanings.size),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
             if (entry.usageNotes.isNotEmpty()) UsageNotes(entry.usageNotes, actions.onWord)
             if (entry.examples.isNotEmpty()) InUse(entry.examples, actions.onWord)
             // The etymology always follows every definition.
@@ -114,7 +132,7 @@ fun EntryScreen(entry: Entry, trail: Trail, actions: EntryActions) {
 
 /** One spine for each part of speech. The open one shows all of its meanings. */
 @Composable
-private fun Shelf(word: String, groups: List<Pair<String, List<Meaning>>>, actions: EntryActions) {
+private fun Shelf(word: String, groups: List<Pair<String, List<Meaning>>>, actions: EntryActions, wording: Boolean) {
     var open by rememberSaveable { mutableIntStateOf(0) }
     // Spines beside the open part of speech cost width; on a narrow phone keep that for words with few of them.
     if (groups.size <= if (LocalNarrow.current) NARROW_SIDE_SPINES_MAX else SIDE_SPINES_MAX) {
@@ -124,7 +142,7 @@ private fun Shelf(word: String, groups: List<Pair<String, List<Meaning>>>, actio
         ) {
             groups.forEachIndexed { index, (pos, meanings) ->
                 if (index == open) {
-                    Leaf(word, pos, meanings, actions, Modifier.weight(1f).fillMaxHeight())
+                    Leaf(word, pos, meanings, actions, wording, Modifier.weight(1f).fillMaxHeight())
                 } else {
                     Spine(pos, Modifier.width(48.dp).fillMaxHeight().heightIn(min = 172.dp)) { open = index }
                 }
@@ -142,7 +160,7 @@ private fun Shelf(word: String, groups: List<Pair<String, List<Meaning>>>, actio
             }
         }
         val (pos, meanings) = groups[open.coerceIn(groups.indices)]
-        Leaf(word, pos, meanings, actions, Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp).animateContentSize())
+        Leaf(word, pos, meanings, actions, wording, Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp).animateContentSize())
     }
 }
 
@@ -165,23 +183,28 @@ private fun Spine(pos: String, modifier: Modifier, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun Leaf(word: String, pos: String, meanings: List<Meaning>, actions: EntryActions, modifier: Modifier) {
+private fun Leaf(word: String, pos: String, meanings: List<Meaning>, actions: EntryActions, wording: Boolean, modifier: Modifier) {
     Column(modifier.heightIn(min = 172.dp).background(clothFor(pos), Cloth).padding(16.dp)) {
         Text(pos, Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.85f))
         meanings.forEachIndexed { index, meaning ->
-            MeaningRow(if (meanings.size > 1) "${index + 1}." else null, meaning, ReadingLog.definitionKey(word, meaning, index), actions)
+            MeaningRow(if (meanings.size > 1) "${index + 1}." else null, meaning, ReadingLog.definitionKey(word, meaning), actions, wording)
         }
     }
 }
 
 /** The plain definition first; the dictionaries' own wording is one tap away. */
 @Composable
-private fun MeaningRow(number: String?, meaning: Meaning, markKey: String, actions: EntryActions) {
+private fun MeaningRow(number: String?, meaning: Meaning, markKey: String, actions: EntryActions, wording: Boolean) {
     val onWord = actions.onWord
     val type = MaterialTheme.typography
     val faded = Color.White.copy(alpha = 0.82f)
     var showSources by rememberSaveable(meaning.definition) { mutableStateOf(false) }
-    val hidden = if (meaning.plain != null) meaning.sources else meaning.sources.drop(1)
+    // Kids see the plain definition alone; without one, the first dictionary's wording stands in.
+    val hidden = when {
+        !wording -> emptyList()
+        meaning.plain != null -> meaning.sources
+        else -> meaning.sources.drop(1)
+    }
     Row(Modifier.padding(bottom = 12.dp)) {
         if (number != null) Text(number, Modifier.width(28.dp), style = type.bodyLarge, color = Color.White)
         Column(Modifier.weight(1f)) {

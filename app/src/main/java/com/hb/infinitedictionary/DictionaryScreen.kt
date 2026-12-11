@@ -58,6 +58,7 @@ fun DictionaryScreen() {
     val selected = trail.current
     val scope = rememberCoroutineScope()
     val log = remember { ReadingLog.get(context) }
+    var level by remember { mutableStateOf(Level.load(context)) }
     val resources = LocalResources.current
     var results by remember { mutableStateOf<SearchResults?>(null) }
     var entry by remember { mutableStateOf<Entry?>(null) }
@@ -85,7 +86,7 @@ fun DictionaryScreen() {
     }
     LaunchedEffect(selected, dictionary) {
         entry = if (dictionary == null) null else selected?.let {
-            withContext(Dispatchers.IO) { dictionary.lookup(it)?.also { log.wordLookedUp() } }
+            withContext(Dispatchers.IO) { dictionary.lookup(it)?.also { found -> log.wordLookedUp(found.word) } }
         }
     }
     BackHandler(enabled = assistant != null || selected != null || query.isNotEmpty()) {
@@ -107,6 +108,7 @@ fun DictionaryScreen() {
         isMarked = { kind, key -> log.isMarked(kind, key) },
         onMark = { kind, key, on -> scope.launch(Dispatchers.IO) { log.mark(kind, key, on) } },
         onAsk = { assistant = AssistantRequest.AboutWord(it) },
+        level = level,
     )
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -120,7 +122,10 @@ fun DictionaryScreen() {
                     trail = trail.start(word)
                 }
                 selected != null -> entry?.let { EntryScreen(it, trail, actions) }
-                query.isBlank() -> HomeScreen(dictionary.wordCount, log) { assistant = it }
+                query.isBlank() -> HomeScreen(dictionary.wordCount, log, level, onLevel = {
+                    level = it
+                    Level.save(context, it)
+                }, onOpen = { trail = trail.start(it) }) { assistant = it }
                 shown != null -> ResultsScreen(query, shown, onAssist = { assistant = it }) {
                     trail = trail.start(it)
                     focus.clearFocus() // put the keyboard away so the whole entry shows

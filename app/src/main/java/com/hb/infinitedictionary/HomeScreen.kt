@@ -39,6 +39,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.FilterChip
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.FlowRow
@@ -49,7 +55,10 @@ import androidx.compose.ui.unit.dp
 private val shelfOrder = listOf("noun", "verb", "adjective", "adverb", "pronoun", "preposition", "conjunction", "interjection")
 
 @Composable
-fun HomeScreen(wordCount: Long, log: ReadingLog, onAssist: (AssistantRequest) -> Unit) {
+fun HomeScreen(
+    wordCount: Long, log: ReadingLog, level: Level, onLevel: (Level) -> Unit, onOpen: (String) -> Unit,
+    onAssist: (AssistantRequest) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     var showLicenses by rememberSaveable { mutableStateOf(false) }
@@ -72,8 +81,9 @@ fun HomeScreen(wordCount: Long, log: ReadingLog, onAssist: (AssistantRequest) ->
             style = type.bodyLarge,
             color = colors.onSurfaceVariant,
         )
+        LevelPicker(level, onLevel)
         if (GEMMA_FEATURES) AskGemma(onAssist)
-        ReadingCounts(log)
+        ReadingCounts(log, onOpen)
         TextButton(onClick = { showLicenses = !showLicenses }, Modifier.padding(top = 20.dp)) {
             Text(stringResource(R.string.credits), style = type.bodySmall, color = colors.onSurfaceVariant)
         }
@@ -94,7 +104,7 @@ private fun Licenses() {
 
 /** Today's counts, and earlier days on request. */
 @Composable
-private fun ReadingCounts(log: ReadingLog) {
+private fun ReadingCounts(log: ReadingLog, onOpen: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     var version by remember { mutableIntStateOf(0) }
@@ -103,23 +113,28 @@ private fun ReadingCounts(log: ReadingLog) {
     val scope = rememberCoroutineScope()
     val today = todayFrom(history)
     var showHistory by rememberSaveable { mutableStateOf(false) }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }  // the count whose words are listed
     Column(Modifier.padding(top = 28.dp)) {
         Text(stringResource(R.string.today), Modifier.semantics { heading() }, style = type.headlineMedium, color = colors.onBackground)
         val counts = listOf(
-            today.words to stringResource(R.string.words_looked_up),
-            today.definitions to stringResource(R.string.definitions_cleared),
-            today.derivations to stringResource(R.string.derivations_read),
+            Triple(null, today.words, stringResource(R.string.words_looked_up)),
+            Triple(Mark.DEFINITION, today.definitions, stringResource(R.string.definitions_cleared)),
+            Triple(Mark.DERIVATION, today.derivations, stringResource(R.string.derivations_read)),
         )
+        // Tapping a count lists its words; tapping one of those opens it again.
+        fun toggle(mark: Mark?) { val k = mark?.name ?: "LOOKED_UP"; opened = if (opened == k) null else k }
+        val openMark = Mark.entries.firstOrNull { it.name == opened }
         if (LocalNarrow.current) {
             // One count per line: three columns leave too little room for the labels on a narrow phone.
-            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                counts.forEach { (value, label) -> CountLine(value, label) }
+            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                counts.forEach { (mark, value, label) -> CountLine(value, label) { toggle(mark) } }
             }
         } else {
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                counts.forEach { (value, label) -> Count(value, label) }
+                counts.forEach { (mark, value, label) -> Count(value, label) { toggle(mark) } }
             }
         }
+        if (opened != null) DayWords(log, today.day, openMark, version, onOpen)
         OutlinedButton(onClick = { confirmReset = true }, Modifier.padding(top = 12.dp).heightIn(min = 44.dp),
                        shape = RoundedCornerShape(6.dp)) {
             Text(stringResource(R.string.reset_counts), style = type.bodyMedium)
@@ -145,13 +160,23 @@ private fun ReadingCounts(log: ReadingLog) {
             }
             if (showHistory) {
                 val format = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                var openDay by rememberSaveable { mutableStateOf<String?>(null) }
                 earlier.forEach {
                     Text(
                         stringResource(R.string.history_row, it.day.format(format), it.words, it.definitions, it.derivations),
-                        Modifier.padding(vertical = 3.dp),
+                        Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                            openDay = if (openDay == it.day.toString()) null else it.day.toString()
+                        }.padding(vertical = 8.dp),
                         style = type.bodyMedium,
                         color = colors.onBackground,
                     )
+                    if (openDay == it.day.toString()) {
+                        listOf(null to R.string.words_looked_up, Mark.DEFINITION to R.string.definitions_cleared,
+                               Mark.DERIVATION to R.string.derivations_read).forEach { (mark, label) ->
+                            Text(stringResource(label), Modifier.padding(top = 4.dp), style = type.bodySmall, color = colors.onSurfaceVariant)
+                            DayWords(log, it.day, mark, version, onOpen)
+                        }
+                    }
                 }
             }
         }
@@ -163,19 +188,62 @@ private fun todayFrom(history: List<DayCounts>): DayCounts {
     return history.firstOrNull { it.day == day } ?: DayCounts(day)
 }
 
+/** Kids, High school or College: how many meanings each entry shows. */
 @Composable
-private fun CountLine(value: Int, label: String) {
-    Row(verticalAlignment = Alignment.Bottom) {
-        Text("%,d".format(value), Modifier.widthIn(min = 56.dp).alignByBaseline(),
+private fun LevelPicker(level: Level, onLevel: (Level) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.padding(top = 28.dp)) {
+        Text(stringResource(R.string.level_title), Modifier.semantics { heading() },
+             style = MaterialTheme.typography.headlineMedium, color = colors.onBackground)
+        FlowRow(Modifier.padding(top = 8.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Level.entries.forEach {
+                FilterChip(
+                    selected = it == level,
+                    onClick = { onLevel(it) },
+                    label = { Text(stringResource(it.label), style = MaterialTheme.typography.bodyLarge) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+        }
+        Text(stringResource(level.about), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium,
+             color = colors.onSurfaceVariant)
+    }
+}
+
+/** The words behind one count on one day, each a link back to its entry. */
+@Composable
+private fun DayWords(log: ReadingLog, day: java.time.LocalDate, mark: Mark?, version: Int, onOpen: (String) -> Unit) {
+    val words by produceState(emptyList<String>(), day, mark, version) {
+        value = withContext(Dispatchers.IO) { log.words(day, mark) }
+    }
+    if (words.isEmpty()) {
+        Text(stringResource(R.string.no_words_yet), Modifier.padding(vertical = 6.dp),
+             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    FlowRow(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        words.forEach { word ->
+            TextButton(onClick = { onOpen(word) }, Modifier.heightIn(min = 44.dp)) {
+                Text(word, style = MaterialTheme.typography.bodyLarge, textDecoration = TextDecoration.Underline)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountLine(value: Int, label: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text("%,d".format(value), Modifier.widthIn(min = 56.dp),
              style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-        Text(label, Modifier.alignByBaseline(), style = MaterialTheme.typography.bodyLarge,
+        Text(label, style = MaterialTheme.typography.bodyLarge,
              color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun Count(value: Int, label: String) {
-    Column {
+private fun Count(value: Int, label: String, onClick: () -> Unit) {
+    Column(Modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp)) {
         Text("%,d".format(value), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
