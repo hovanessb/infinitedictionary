@@ -11,7 +11,7 @@ class ReadingLogTest {
     private val log = ReadingLog(InMemoryCounts()) { day }
 
     @Test fun lookupsCountAutomatically() {
-        log.wordLookedUp(); log.wordLookedUp()
+        log.wordLookedUp("ice"); log.wordLookedUp("ice")
         assertEquals(2, log.today().words)
     }
 
@@ -40,10 +40,22 @@ class ReadingLogTest {
     }
 
     @Test fun resetClearsEverything() {
-        log.wordLookedUp(); log.mark(Mark.DERIVATION, "x", true)
-        day = day.plusDays(1); log.wordLookedUp()
+        log.wordLookedUp("a"); log.mark(Mark.DERIVATION, "x", true)
+        day = day.plusDays(1); log.wordLookedUp("b")
         log.reset()
         assertEquals(emptyList<DayCounts>(), log.history())
         assertEquals(DayCounts(day), log.today())
+    }
+
+    @Test fun eachCountListsItsWordsNewestFirst() {
+        log.wordLookedUp("ice"); log.wordLookedUp("lucid"); log.wordLookedUp("ice")
+        log.mark(Mark.DEFINITION, "lucid#adjective#1a2b", true)
+        log.mark(Mark.DEFINITION, "lucid#adjective#3c4d", true)
+        log.mark(Mark.DERIVATION, "ice", true)
+        assertEquals(listOf("ice", "lucid"), log.words(day, null))
+        assertEquals(listOf("lucid"), log.words(day, Mark.DEFINITION))
+        assertEquals(listOf("ice"), log.words(day, Mark.DERIVATION))
+        assertEquals(3, log.today().words)
+        assertEquals(emptyList<String>(), log.words(day.minusDays(1), null))
     }
 }

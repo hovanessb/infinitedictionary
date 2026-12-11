@@ -59,4 +59,17 @@
     <string name="explain_hint">Type or paste a sentence</string>
     <string name="find_hint">Describe the word, e.g. “a word for being stubborn”</string>
     <string name="close_in_meaning">Close in meaning</string>
+    <string name="level_title">Reading level</string>
+    <string name="level_kids">Kids</string>
+    <string name="level_high_school">High school</string>
+    <string name="level_college">College</string>
+    <string name="level_kids_about">Up to 3 everyday meanings for each part of speech, in plain words, with a one-line origin. Old, rare, slang and offensive senses are left out.</string>
+    <string name="level_high_school_about">Up to 6 common meanings for each part of speech, with the full origin. Old, rare and regional senses are left out.</string>
+    <string name="level_college_about">Every meaning from every dictionary.</string>
+    <plurals name="show_all_meanings">
+        <item quantity="one">Show the meaning</item>
+        <item quantity="other">Show all %d meanings</item>
+    </plurals>
+    <string name="show_fewer">Show fewer (%s)</string>
+    <string name="no_words_yet">None yet.</string>
 </resources>
