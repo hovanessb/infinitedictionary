@@ -1,7 +1,9 @@
 package com.hb.infinitedictionary
 
 import android.content.Context
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import java.io.File
 import org.json.JSONArray
 
@@ -217,21 +219,39 @@ class Dictionary private constructor(private val db: SQLiteDatabase) : Lexicon {
 
         @Volatile private var instance: Dictionary? = null
 
-        /** Null when the dictionary file has not been installed on this device yet. */
+        /**
+         * Null when the dictionary file has not been installed on this device yet. Throws [DamagedDictionary] when
+         * it is incomplete or damaged, e.g. opened while still being copied; it is then left in place, and opening
+         * again after the copy finishes works.
+         */
         fun get(context: Context): Dictionary? =
             instance ?: synchronized(this) { instance ?: open(context.applicationContext)?.also { instance = it } }
 
         private fun open(context: Context): Dictionary? {
             val file = file(context)
             if (!file.exists()) return null
-            val db = SQLiteDatabase.openDatabase(
-                file.path, null, SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
-            )
-            val version = db.rawQuery("SELECT value FROM meta WHERE key = 'schema_version'", null).use {
-                if (it.moveToFirst()) it.getString(0) else null
+            // Android's default error handler deletes a database it finds damaged: never let it delete the dictionary.
+            val db = try {
+                SQLiteDatabase.openDatabase(
+                    file.path, null, SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+                    DatabaseErrorHandler { },
+                )
+            } catch (e: SQLiteException) {
+                throw DamagedDictionary(e)
+            }
+            val version = try {
+                db.rawQuery("SELECT value FROM meta WHERE key = 'schema_version'", null).use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                }
+            } catch (e: SQLiteException) {
+                db.close()
+                throw DamagedDictionary(e)
             }
             check(version == SCHEMA_VERSION) { db.close(); "dictionary file has schema $version, this app reads $SCHEMA_VERSION" }
             return Dictionary(db)
         }
     }
 }
+
+/** The dictionary file is there but cannot be read: incomplete (still copying) or damaged. */
+class DamagedDictionary(cause: Throwable) : Exception("dictionary.db cannot be read", cause)
