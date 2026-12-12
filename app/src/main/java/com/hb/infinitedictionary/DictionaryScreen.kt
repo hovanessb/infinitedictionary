@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -89,6 +90,14 @@ fun DictionaryScreen() {
                 }.getOrNull().orEmpty()
             }
             if (close.isNotEmpty()) results = found.copy(close = close.distinctBy { it.word + it.gloss })
+        }
+    }
+    // Opening a word, however it was reached (results, a tapped word, a breadcrumb, a count), puts the keyboard away.
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(selected) {
+        if (selected != null) {
+            focus.clearFocus()
+            keyboard?.hide()
         }
     }
     LaunchedEffect(selected, dictionary) {
