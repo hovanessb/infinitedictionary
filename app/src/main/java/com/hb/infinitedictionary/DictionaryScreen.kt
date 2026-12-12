@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -93,11 +95,14 @@ fun DictionaryScreen() {
         }
     }
     // Opening a word, however it was reached (results, a tapped word, a breadcrumb, a count), puts the keyboard away.
+    // Compose's own hide() is not enough on Android 7, so also ask the input method directly.
     val keyboard = LocalSoftwareKeyboardController.current
+    val view = LocalView.current
     LaunchedEffect(selected) {
         if (selected != null) {
-            focus.clearFocus()
+            focus.clearFocus(force = true)
             keyboard?.hide()
+            context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(view.windowToken, 0)
         }
     }
     LaunchedEffect(selected, dictionary) {
@@ -145,7 +150,7 @@ fun DictionaryScreen() {
                 }, onOpen = { trail = trail.start(it) }) { assistant = it }
                 shown != null -> ResultsScreen(query, shown, onAssist = { assistant = it }) {
                     trail = trail.start(it)
-                    focus.clearFocus() // put the keyboard away so the whole entry shows
+                    focus.clearFocus(force = true) // put the keyboard away so the whole entry shows
                 }
             }
         }
