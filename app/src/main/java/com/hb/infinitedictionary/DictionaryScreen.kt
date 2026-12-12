@@ -26,6 +26,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -95,15 +99,18 @@ fun DictionaryScreen() {
         }
     }
     // Opening a word, however it was reached (results, a tapped word, a breadcrumb, a count), puts the keyboard away.
-    // Compose's own hide() is not enough on Android 7, so also ask the input method directly.
+    // Before Android 9, clearing focus hands it straight back to the first focusable view (the search field), and
+    // the keyboard reopens. So focus moves to an invisible spot instead, and the input method is told to hide.
     val keyboard = LocalSoftwareKeyboardController.current
     val view = LocalView.current
+    val parking = remember { FocusRequester() }
+    fun putKeyboardAway() {
+        runCatching { parking.requestFocus() }.onFailure { focus.clearFocus(force = true) }
+        keyboard?.hide()
+        context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(view.windowToken, 0)
+    }
     LaunchedEffect(selected) {
-        if (selected != null) {
-            focus.clearFocus(force = true)
-            keyboard?.hide()
-            context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(view.windowToken, 0)
-        }
+        if (selected != null) putKeyboardAway()
     }
     LaunchedEffect(selected, dictionary) {
         entry = if (dictionary == null) null else selected?.let {
@@ -133,6 +140,7 @@ fun DictionaryScreen() {
     )
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Box(Modifier.size(0.dp).focusRequester(parking).focusable())
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val shown = results
             when {
@@ -150,7 +158,7 @@ fun DictionaryScreen() {
                 }, onOpen = { trail = trail.start(it) }) { assistant = it }
                 shown != null -> ResultsScreen(query, shown, onAssist = { assistant = it }) {
                     trail = trail.start(it)
-                    focus.clearFocus(force = true) // put the keyboard away so the whole entry shows
+                    putKeyboardAway() // so the whole entry shows
                 }
             }
         }
