@@ -43,6 +43,7 @@ import kotlinx.coroutines.withContext
 private sealed interface Loaded {
     data object Waiting : Loaded
     data object Missing : Loaded
+    data object Damaged : Loaded
     data class Ready(val dictionary: Dictionary) : Loaded
 }
 
@@ -65,7 +66,13 @@ fun DictionaryScreen() {
     var assistant by remember { mutableStateOf<AssistantRequest?>(null) }
 
     LaunchedEffect(Unit) {
-        loaded = withContext(Dispatchers.IO) { Dictionary.get(context)?.let { Loaded.Ready(it) } ?: Loaded.Missing }
+        loaded = withContext(Dispatchers.IO) {
+            try {
+                Dictionary.get(context)?.let { Loaded.Ready(it) } ?: Loaded.Missing
+            } catch (_: DamagedDictionary) {
+                Loaded.Damaged
+            }
+        }
     }
     val dictionary = (loaded as? Loaded.Ready)?.dictionary
 
@@ -115,7 +122,8 @@ fun DictionaryScreen() {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val shown = results
             when {
-                loaded == Loaded.Missing -> MissingDictionary()
+                loaded == Loaded.Missing -> MissingDictionary(R.string.dictionary_missing)
+                loaded == Loaded.Damaged -> MissingDictionary(R.string.dictionary_damaged)
                 dictionary == null -> Unit
                 assistant != null -> AssistantScreen(assistant!!, dictionary) { word ->
                     assistant = null
@@ -143,10 +151,10 @@ fun DictionaryScreen() {
 }
 
 @Composable
-private fun MissingDictionary() {
+private fun MissingDictionary(message: Int) {
     val path = Dictionary.file(LocalContext.current).path
     Text(
-        stringResource(R.string.dictionary_missing, path),
+        stringResource(message, path),
         Modifier.padding(22.dp),
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onBackground,

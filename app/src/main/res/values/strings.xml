@@ -72,4 +72,5 @@
     </plurals>
     <string name="show_fewer">Show fewer (%s)</string>
     <string name="no_words_yet">None yet.</string>
+    <string name="dictionary_damaged">The dictionary file is incomplete or damaged. If it is still being copied, wait for the copy to finish and open the app again; otherwise copy dictionary.db again to:\n\n%1$s</string>
 </resources>
