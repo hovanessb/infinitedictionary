@@ -76,8 +76,30 @@ push() {  # copy a file unless the device already has one of the same size
 }
 push "$DATA/work/dictionary.db" "$FILES/dictionary.db"
 push "$DATA/work/dictionary.vec" "$FILES/dictionary.vec"
+push_internal() {  # copy into the app's internal storage (debug builds only), unless already there at the same size
+  local src=$1 name; name=$(basename "$1")
+  [ -f "$src" ] || { echo "  missing on this computer: $src (skipped)"; return; }
+  local here there
+  here=$(stat -c %s "$src"); there=$("${A[@]}" shell "run-as $APP stat -c %s no_backup/$name" 2>/dev/null | tr -d '\r' || true)
+  if [ "$here" = "$there" ]; then echo "  up to date (internal): $name"; return; fi
+  "${A[@]}" push "$src" "/data/local/tmp/$name" | tail -1
+  "${A[@]}" shell chmod 644 "/data/local/tmp/$name"
+  "${A[@]}" shell "run-as $APP mkdir -p no_backup"
+  "${A[@]}" shell "run-as $APP sh -c 'cat /data/local/tmp/$name > no_backup/$name'"
+  "${A[@]}" shell rm -f "/data/local/tmp/$name"
+  echo "  copied to internal storage: $name"
+}
 push "$DATA/models/$embed" "$FILES/$embed"
-if [ $with_gemma = 1 ]; then push "$DATA/models/$gemma" "$FILES/$gemma"; fi
+if [ $with_gemma = 1 ]; then
+  if [ -n "$chip" ]; then
+    # The TPU loader reads Gemma's weights with preadv2, which shared storage (FUSE) does not support, so the TPU
+    # build goes into the app's internal storage instead; the app looks there first.
+    push_internal "$DATA/models/$gemma"
+    "${A[@]}" shell rm -f "$FILES/$gemma"
+  else
+    push "$DATA/models/$gemma" "$FILES/$gemma"
+  fi
+fi
 if [ -n "$chip" ]; then
   # If the TPU refuses or fails, the app falls back to these CPU builds.
   push "$DATA/models/embeddinggemma-2-text-270m.litertlm" "$FILES/embeddinggemma-2-text-270m.litertlm"

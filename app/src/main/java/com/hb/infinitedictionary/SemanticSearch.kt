@@ -51,7 +51,7 @@ class SemanticSearch private constructor(private val engine: EmbeddingEngine, pr
             fun open(model: File, backend: Backend) =
                 EmbeddingEngine(EmbeddingEngineConfig(modelPath = model.path, backend = backend, cacheDir = context.cacheDir.path))
                     .also { it.initialize() }
-            val tpu = TPU_MODEL?.let { File(folder, it) }?.takeIf { it.exists() && !Tpu.refused }
+            val tpu = TPU_MODEL?.takeIf { !Tpu.refused }?.let { GemmaAssistant.findModel(context, it) }
             if (tpu != null) {
                 val engine = runCatching { open(tpu, Backend.NPU(nativeLibraryDir = context.applicationInfo.nativeLibraryDir)) }.getOrNull()
                 if (engine != null && worksOn(engine, index.dims)) {
@@ -62,7 +62,7 @@ class SemanticSearch private constructor(private val engine: EmbeddingEngine, pr
                 Tpu.refused = true
                 Log.w(TAG, "the TPU is not available to this app; using the CPU build")
             }
-            val cpu = File(folder, CPU_MODEL).takeIf { it.exists() }
+            val cpu = GemmaAssistant.findModel(context, CPU_MODEL)
                 ?: return null.also { Log.w(TAG, "no CPU model in ${folder.path}: ${folder.list()?.toList()}") }
             Log.i(TAG, "loading ${cpu.name} on the CPU")
             return SemanticSearch(open(cpu, Backend.CPU()), index)

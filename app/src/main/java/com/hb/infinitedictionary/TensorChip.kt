@@ -22,7 +22,8 @@ fun tpuModelName(base: String, chip: String) = "${base}_Google_Tensor_$chip.lite
 /**
  * Whether the TPU works for this app. On Android 17, an app targeting API 37 is refused the NPU unless its manifest
  * declares android.hardware.npu (ours does); a refused app gets errors or empty results. Set by [SemanticSearch]'s
- * first load, which tries a test embedding; if it fails, both models use their CPU builds instead.
+ * first load, which tries a test embedding; if it fails, both models use their CPU builds instead. (The TPU
+ * service's allowlist only covers compiling models on the phone; our models come precompiled.)
  */
 object Tpu {
     @Volatile var refused = false

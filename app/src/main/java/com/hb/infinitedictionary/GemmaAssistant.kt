@@ -50,13 +50,20 @@ class GemmaAssistant private constructor(private val engine: Engine, val usesTpu
          */
         fun modelFolder(context: Context): File = requireNotNull(context.getExternalFilesDir(null))
 
+        /**
+         * A model file by name: the app's internal storage first, then [modelFolder]. The TPU loader reads weights
+         * with preadv2, which shared storage (served through FUSE) does not support, so TPU builds of large models
+         * must sit in internal storage; tools/install-on-device.sh puts them there.
+         */
+        fun findModel(context: Context, name: String): File? =
+            listOf(context.noBackupFilesDir, modelFolder(context)).map { File(it, name) }.firstOrNull { it.exists() }
+
         /** The model this device would use, or null when none has been copied over. */
         fun modelFor(context: Context): File? {
-            val folder = modelFolder(context)
             // Search by meaning tries the TPU first with a quick test; if this app may not use it, neither may Gemma.
             SemanticSearch.get(context)
-            val tpu = TPU_MODEL?.let { File(folder, it) }?.takeIf { it.exists() && !Tpu.refused }
-            return tpu ?: File(folder, CPU_MODEL).takeIf { it.exists() }
+            val tpu = TPU_MODEL?.takeIf { !Tpu.refused }?.let { findModel(context, it) }
+            return tpu ?: findModel(context, CPU_MODEL)
         }
 
         @Volatile private var instance: GemmaAssistant? = null
@@ -76,7 +83,7 @@ class GemmaAssistant private constructor(private val engine: Engine, val usesTpu
                     .onSuccess { return GemmaAssistant(it, true) }
                 Tpu.refused = true
             }
-            val cpu = File(modelFolder(context), CPU_MODEL).takeIf { it.exists() } ?: return null
+            val cpu = findModel(context, CPU_MODEL) ?: return null
             return GemmaAssistant(open(cpu, Backend.CPU()), false)
         }
     }

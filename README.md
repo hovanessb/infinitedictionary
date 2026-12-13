@@ -68,7 +68,9 @@ to the app's private folder (uninstalling the app deletes them):
 adb push ~/android-dev/work/dictionary.db /sdcard/Android/data/com.hb.infinitedictionary/files/dictionary.db
 
 # Pixel 11 (Tensor G6): runs on the TPU. On a Pixel 10 (Tensor G5), the same with _G5.
-adb push ~/android-dev/models/gemma-4-E2B-it_Google_Tensor_G6.litertlm /sdcard/Android/data/com.hb.infinitedictionary/files/
+# The TPU build of Gemma must go into the app's internal storage (debug builds), not shared storage:
+adb push ~/android-dev/models/gemma-4-E2B-it_Google_Tensor_G6.litertlm /data/local/tmp/
+adb shell "run-as com.hb.infinitedictionary sh -c 'mkdir -p no_backup && cat /data/local/tmp/gemma-4-E2B-it_Google_Tensor_G6.litertlm > no_backup/gemma-4-E2B-it_Google_Tensor_G6.litertlm'"
 adb push ~/android-dev/models/embeddinggemma-2-text-270m_Google_Tensor_G6.litertlm /sdcard/Android/data/com.hb.infinitedictionary/files/
 # Other devices: runs on the CPU, slowly
 adb push ~/android-dev/models/gemma-4-E2B-it.litertlm /sdcard/Android/data/com.hb.infinitedictionary/files/
@@ -82,10 +84,15 @@ Pixel 10). `tools/install-on-device.sh` does all of the above for whichever phon
 ## Status
 
 - Tested on the Android 17 emulator: dictionary, search, tapped words and trail, idioms, reading log.
-- Tested on a Pixel 11 Pro (Tensor G6, Android 17): search by meaning runs on the TPU. Android 17 only lets apps
-  that target it use the NPU if the manifest declares `android.hardware.npu`; the app does. If the TPU is
-  unavailable, both models fall back to their CPU builds.
-- **Not yet tested:** the Gemma assistant on a device (TPU or CPU).
+- Tested on a Pixel 11 Pro (Tensor G6, Android 17): search by meaning and the Gemma assistant run on the TPU
+  (Gemma answers a word question in about 2 s, against about 7 s on the CPU). What that needed:
+  - the manifest declares `android.hardware.npu`: Android 17 blocks apps that target it from the NPU otherwise;
+  - the TPU build of Gemma sits in the app's internal storage, because the TPU loader's reads (`preadv2`) fail
+    on shared storage; `tools/install-on-device.sh` puts it there (debug builds, via `run-as`);
+  - Google's Tensor runtime 2.4.x, matching LiteRT-LM 0.19.1.
+- The phone's TPU service also has an allowlist, but only for compiling models on the phone. The models used
+  here come precompiled, so the app works without it; the log shows a harmless "not in the EdgeTPU allowed
+  list" line. If the TPU fails, both models fall back to their CPU builds.
 - Planned: search by meaning on the phone, using the EmbeddingGemma vectors already in the database.
 
 ## Tests
