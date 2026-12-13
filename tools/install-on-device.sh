@@ -3,11 +3,12 @@
 # then open the app. Works offline once the build inputs are on this computer.
 #
 #   tools/install-on-device.sh                  everything: dictionary, meaning vectors, EmbeddingGemma (search by
-#                                               meaning) and Gemma (the assistant); about 4.3 GB on a Pixel 10
+#                                               meaning) and Gemma (the assistant); about 4.6 GB on a Pixel 11
 #   tools/install-on-device.sh --without-gemma  everything except the large Gemma chat model
 #   tools/install-on-device.sh --skip-tests     install and open only
 #
-# On a Pixel 10 (Tensor G5) it copies the TPU builds of the models; elsewhere the CPU builds.
+# On a Pixel 11 (Tensor G6) or Pixel 10 (Tensor G5) it copies that chip's TPU builds of the models; elsewhere
+# the CPU builds. Fetch the TPU builds first with tools/build.sh --download-only --phone-models (G6) or =G5.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -44,8 +45,10 @@ A=("$ADB" -s "$device")
 until [ "$("${A[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
 soc=$("${A[@]}" shell getprop ro.soc.model | tr -d '\r')
 echo "Using $device ($soc)"
-if [[ "$soc" == *"Tensor G5"* || "$soc" == *"Tensor_G5"* ]]; then
-  embed=embeddinggemma-2-text-270m_Google_Tensor_G5.litertlm; gemma=gemma-4-E2B-it_Google_Tensor_G5.litertlm
+chip=$(echo "$soc" | grep -oiE 'Tensor[ _]?G[0-9]+' | grep -oiE 'G[0-9]+' | tr g G || true)
+if [[ "$chip" == G5 || "$chip" == G6 ]]; then
+  embed=embeddinggemma-2-text-270m_Google_Tensor_$chip.litertlm; gemma=gemma-4-E2B-it_Google_Tensor_$chip.litertlm
+  [ -f "$DATA/models/$gemma" ] || echo "  note: $DATA/models/$gemma is missing; run tools/build.sh --download-only --phone-models$([ "$chip" = G5 ] && echo =G5)"
 else
   embed=embeddinggemma-2-text-270m.litertlm; gemma=gemma-4-E2B-it.litertlm
 fi

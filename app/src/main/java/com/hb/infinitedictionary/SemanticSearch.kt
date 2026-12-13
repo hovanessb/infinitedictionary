@@ -26,8 +26,9 @@ class SemanticSearch private constructor(private val engine: EmbeddingEngine, pr
     }
 
     companion object {
-        const val TPU_MODEL = "embeddinggemma-2-text-270m_Google_Tensor_G5.litertlm"
-        const val CPU_MODEL = "embeddinggemma-2-text-270m.litertlm"
+        private const val MODEL = "embeddinggemma-2-text-270m"
+        const val CPU_MODEL = "$MODEL.litertlm"
+        val TPU_MODEL: String? get() = tensorChip()?.let { tpuModelName(MODEL, it) }
         const val VECTORS = "dictionary.vec"
         private const val TAG = "SemanticSearch"
 
@@ -46,7 +47,7 @@ class SemanticSearch private constructor(private val engine: EmbeddingEngine, pr
             val vectors = File(Dictionary.file(context).parentFile, VECTORS)
             if (!vectors.exists()) return null.also { Log.w(TAG, "no ${vectors.path}") }
             val folder = GemmaAssistant.modelFolder(context)
-            val tpu = File(folder, TPU_MODEL).takeIf { it.exists() && GemmaAssistant.isTensorG5() }
+            val tpu = TPU_MODEL?.let { File(folder, it) }?.takeIf { it.exists() }
             val model = tpu ?: File(folder, CPU_MODEL).takeIf { it.exists() }
                 ?: return null.also { Log.w(TAG, "no model in ${folder.path}: ${folder.list()?.toList()}") }
             Log.i(TAG, "loading ${model.name} on ${if (tpu != null) "TPU" else "CPU"}")

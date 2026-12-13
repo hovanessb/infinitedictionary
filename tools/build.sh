@@ -25,6 +25,8 @@ VENV="$DATA/venv"
 # name | url | sha256 | path under $DATA
 HF_GEMMA="https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/2e12bfd869b2962984f97a1f2a26807316d534cc"
 HF_EMBED="https://huggingface.co/litert-community/embeddinggemma-2-text-270m-litert-lm/resolve/9be6e8b90982095dc05c2bd162e4b954ee4dbac7"
+# The Tensor G6 (Pixel 11) Gemma build appeared in a later commit of the same repository.
+HF_GEMMA_G6="https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/0cf3bf1bda4b23e529296ca85ea8ba97807e027c"
 INPUTS=(
   "Wiktionary English extract (kaikki.org, 2026-10-30, CC BY-SA 4.0)|https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl|ce2b80e5ad1132f14cedd2f531a606e1f0c6aeab422d50515e88db13a16a59a7|downloads/wiktionary/kaikki.org-dictionary-English.jsonl"
   "Open English WordNet 2025 (CC BY 4.0)|https://github.com/globalwordnet/english-wordnet/releases/download/2025-edition/english-wordnet-2025.xml.gz|9ca6d1dcb75f822fdd66617f7d9da48142ace38dd544d6ad5e2feca1674ad3fe|downloads/oewn-2025/english-wordnet-2025.xml.gz"
@@ -32,10 +34,15 @@ INPUTS=(
   "EmbeddingGemma 2 text 270M, CPU/GPU build (Apache 2.0)|$HF_EMBED/embeddinggemma-2-text-270m.litertlm|2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb|models/embeddinggemma-2-text-270m.litertlm"
   "MAGPIE idiom corpus (CC BY 4.0; sentences from the British National Corpus)|https://raw.githubusercontent.com/hslh/magpie-corpus/7fa677b82b9a772dfa54bbdd0fb414412d73db3b/MAGPIE_filtered_split_random.jsonl|c08744eb74c7f435117bf31bf1ed3f9ff3a7d92e67ed152d28319c582331959b|downloads/magpie/MAGPIE_filtered_split_random.jsonl"
 )
-# Used on the phone, not by the build. Fetched with --phone-models.
+# Used on the phone, not by the build. --phone-models fetches the Tensor G6 builds (Pixel 11); --phone-models=G5
+# the Tensor G5 builds (Pixel 10); --phone-models=all both.
 PHONE_MODELS=(
   "Gemma 4 E2B for Tensor G5 (Pixel 10)|$HF_GEMMA/gemma-4-E2B-it_Google_Tensor_G5.litertlm|72d056066f34362adcecf6b76995de67ad899f6f33dfe9079593c1acd2984191|models/gemma-4-E2B-it_Google_Tensor_G5.litertlm"
   "EmbeddingGemma 2 270M for Tensor G5 (Pixel 10)|$HF_EMBED/embeddinggemma-2-text-270m_Google_Tensor_G5.litertlm|f066663433a31a8228b46f3271d2714a3b72a341ed4563cbc6d90f2e3dd0162d|models/embeddinggemma-2-text-270m_Google_Tensor_G5.litertlm"
+)
+PHONE_MODELS_G6=(
+  "Gemma 4 E2B for Tensor G6 (Pixel 11)|$HF_GEMMA_G6/gemma-4-E2B-it_Google_Tensor_G6.litertlm|d6cbe8d625f4965a8c32565f65ae774d19598d0d967a4c2101a7e04988daaf58|models/gemma-4-E2B-it_Google_Tensor_G6.litertlm"
+  "EmbeddingGemma 2 270M for Tensor G6 (Pixel 11)|$HF_EMBED/embeddinggemma-2-text-270m_Google_Tensor_G6.litertlm|4cd282395a7b611ec8dec95160cd31a1f471a7b1cde1fc71717aa539c2a29883|models/embeddinggemma-2-text-270m_Google_Tensor_G6.litertlm"
 )
 # Python packages: exact versions and hashes (fetched with curl, because some TLS-inspecting proxies break uv and pip).
 WHEELS=(
@@ -115,11 +122,13 @@ setup_python() {
 }
 
 # ------------------------------------------------------------------ main
-download_only=0; phone=0; build_args=()
+download_only=0; phone=; build_args=()
 for arg in "$@"; do
   case "$arg" in
     --download-only) download_only=1 ;;
-    --phone-models) phone=1 ;;
+    --phone-models|--phone-models=G6|--phone-models=g6) phone=G6 ;;
+    --phone-models=G5|--phone-models=g5) phone=G5 ;;
+    --phone-models=all) phone=all ;;
     *) build_args+=("$arg") ;;
   esac
 done
@@ -130,7 +139,11 @@ mkdir -p "$DATA/work"
 
 say "Downloading and verifying inputs into $DATA"
 fetch_list "${INPUTS[@]}"
-[ $phone = 1 ] && fetch_list "${PHONE_MODELS[@]}"
+case "$phone" in
+  G6) fetch_list "${PHONE_MODELS_G6[@]}" ;;
+  G5) fetch_list "${PHONE_MODELS[@]}" ;;
+  all) fetch_list "${PHONE_MODELS[@]}" "${PHONE_MODELS_G6[@]}" ;;
+esac
 
 say "Python environment ($VENV)"
 setup_python

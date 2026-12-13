@@ -2,7 +2,7 @@
 
 An offline English dictionary for Android, built to be the only app on a locked-down phone with no network.
 It shows plain-English definitions first, every part of speech, pronunciation, and where each word comes from.
-On a Pixel 10, Gemma runs on the phone's TPU to explain words and sentences; nothing leaves the device.
+On a Pixel 11 (or Pixel 10), Gemma runs on the phone's TPU to explain words and sentences; nothing leaves the device.
 
 ## What it does
 
@@ -67,19 +67,23 @@ to the app's private folder (uninstalling the app deletes them):
 ```
 adb push ~/android-dev/work/dictionary.db /sdcard/Android/data/com.hb.infinitedictionary/files/dictionary.db
 
-# Pixel 10 (Tensor G5): runs on the TPU
-adb push ~/android-dev/models/gemma-4-E2B-it_Google_Tensor_G5.litertlm /sdcard/Android/data/com.hb.infinitedictionary/files/
+# Pixel 11 (Tensor G6): runs on the TPU. On a Pixel 10 (Tensor G5), the same with _G5.
+adb push ~/android-dev/models/gemma-4-E2B-it_Google_Tensor_G6.litertlm /sdcard/Android/data/com.hb.infinitedictionary/files/
+adb push ~/android-dev/models/embeddinggemma-2-text-270m_Google_Tensor_G6.litertlm /sdcard/Android/data/com.hb.infinitedictionary/files/
 # Other devices: runs on the CPU, slowly
 adb push ~/android-dev/models/gemma-4-E2B-it.litertlm /sdcard/Android/data/com.hb.infinitedictionary/files/
 ```
 
 Without the dictionary the app says where to copy it; without a model the assistant says it is not installed.
-`tools/build.sh --phone-models` downloads the Tensor G5 model.
+The app picks the TPU build for its own chip (read from `Build.SOC_MODEL`), otherwise the CPU build.
+`tools/build.sh --download-only --phone-models` downloads the Tensor G6 builds (`--phone-models=G5` for a
+Pixel 10). `tools/install-on-device.sh` does all of the above for whichever phone is connected.
 
 ## Status
 
 - Tested on the Android 17 emulator: dictionary, search, tapped words and trail, idioms, reading log.
-- **Not yet tested:** the Gemma assistant with a model on a device, and the Tensor G5 TPU path.
+- **Not yet tested:** the Gemma assistant with a model on a device, and the Tensor TPU path (target: Pixel 11 Pro,
+  Tensor G6). The bundled Google Tensor dispatch library is the same for G3 to G6.
 - Planned: search by meaning on the phone, using the EmbeddingGemma vectors already in the database.
 
 ## Tests

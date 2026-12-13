@@ -1,7 +1,6 @@
 package com.hb.infinitedictionary
 
 import android.content.Context
-import android.os.Build
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
@@ -40,8 +39,10 @@ class GemmaAssistant private constructor(private val engine: Engine, val usesTpu
     override fun close() = engine.close()
 
     companion object {
-        const val TPU_MODEL = "gemma-4-E2B-it_Google_Tensor_G5.litertlm"
-        const val CPU_MODEL = "gemma-4-E2B-it.litertlm"
+        private const val MODEL = "gemma-4-E2B-it"
+        const val CPU_MODEL = "$MODEL.litertlm"
+        /** The TPU build for this phone's chip (e.g. ..._Google_Tensor_G6.litertlm on a Pixel 11), or null. */
+        val TPU_MODEL: String? get() = tensorChip()?.let { tpuModelName(MODEL, it) }
 
         /**
          * Models sit directly in the app's own folder, next to the dictionary. A subfolder made by adb would be
@@ -52,12 +53,9 @@ class GemmaAssistant private constructor(private val engine: Engine, val usesTpu
         /** The model this device would use, or null when none has been copied over. */
         fun modelFor(context: Context): File? {
             val folder = modelFolder(context)
-            val tpu = File(folder, TPU_MODEL).takeIf { it.exists() && isTensorG5() }
+            val tpu = TPU_MODEL?.let { File(folder, it) }?.takeIf { it.exists() }
             return tpu ?: File(folder, CPU_MODEL).takeIf { it.exists() }
         }
-
-        fun isTensorG5() = Build.VERSION.SDK_INT >= 31 &&
-            (Build.SOC_MODEL.contains("Tensor G5", ignoreCase = true) || Build.SOC_MODEL.contains("Tensor_G5", ignoreCase = true))
 
         @Volatile private var instance: GemmaAssistant? = null
 
