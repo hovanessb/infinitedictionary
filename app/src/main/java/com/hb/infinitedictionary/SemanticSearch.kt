@@ -20,7 +20,7 @@ class SemanticSearch private constructor(private val engine: EmbeddingEngine, pr
     /** (meaning id, similarity) pairs, best first. */
     fun search(text: String, limit: Int = 30): List<Pair<Long, Float>> {
         val query = synchronized(engine) {
-            engine.computeEmbedding(listOf(InputData.Text(text.trim())), options).embedding
+            engine.computeEmbedding(listOf(InputData.Text(QUERY_PREFIX + text.trim())), options).embedding
         }
         return index.search(query, limit)
     }
@@ -30,6 +30,14 @@ class SemanticSearch private constructor(private val engine: EmbeddingEngine, pr
         const val CPU_MODEL = "$MODEL.litertlm"
         val TPU_MODEL: String? get() = tensorChip()?.let { tpuModelName(MODEL, it) }
         const val VECTORS = "dictionary.vec"
+
+        /**
+         * EmbeddingGemma's task label for queries. Tested on the Pixel 11 Pro against the dictionary's vectors (made
+         * from the bare definitions): with this label 9 of 9 sample descriptions found an expected word in the top 30
+         * (e.g. "refusing to change your mind" -> obstinate), against 5 of 9 with no label; "search result",
+         * "sentence similarity" and "classification" labels did worse.
+         */
+        const val QUERY_PREFIX = "task: question answering | query: "
         private const val TAG = "SemanticSearch"
 
         @Volatile private var instance: SemanticSearch? = null
