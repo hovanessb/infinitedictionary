@@ -39,7 +39,8 @@ ls -l "$DATA/work/dictionary.db" "$DATA/work/dictionary.vec" 2>/dev/null || true
 
 say "Device"
 "$ADB" start-server >/dev/null
-device=$("$ADB" devices | awk 'NR>1 && $2=="device" {print $1; exit}')
+# With several devices connected, choose one: ANDROID_SERIAL=<serial from "adb devices"> tools/install-on-device.sh
+device=${ANDROID_SERIAL:-$("$ADB" devices | awk 'NR>1 && $2=="device" {print $1; exit}')}
 [ -n "$device" ] || die "no device or emulator connected. Start one, e.g.: ~/Android/Sdk/emulator/emulator -avd Medium_Phone_API_37.0 &"
 A=("$ADB" -s "$device")
 until [ "$("${A[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
