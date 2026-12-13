@@ -18,3 +18,12 @@ fun tensorChip(): String? = if (Build.VERSION.SDK_INT >= 31) tensorChipOf(Build.
 
 /** The TPU build of a model for [chip]: "gemma-4-E2B-it" → "gemma-4-E2B-it_Google_Tensor_G6.litertlm". */
 fun tpuModelName(base: String, chip: String) = "${base}_Google_Tensor_$chip.litertlm"
+
+/**
+ * Whether this app may use the TPU. The phone's TPU service only serves apps on Google's EdgeTPU allowlist; for
+ * others it refuses ("Current application should not be allowed to access EdgeTPU") or returns empty results.
+ * Set by [SemanticSearch]'s first load, which tries a test embedding; both models then use their CPU builds.
+ */
+object Tpu {
+    @Volatile var refused = false
+}

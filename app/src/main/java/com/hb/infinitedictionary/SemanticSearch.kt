@@ -47,14 +47,32 @@ class SemanticSearch private constructor(private val engine: EmbeddingEngine, pr
             val vectors = File(Dictionary.file(context).parentFile, VECTORS)
             if (!vectors.exists()) return null.also { Log.w(TAG, "no ${vectors.path}") }
             val folder = GemmaAssistant.modelFolder(context)
-            val tpu = TPU_MODEL?.let { File(folder, it) }?.takeIf { it.exists() }
-            val model = tpu ?: File(folder, CPU_MODEL).takeIf { it.exists() }
-                ?: return null.also { Log.w(TAG, "no model in ${folder.path}: ${folder.list()?.toList()}") }
-            Log.i(TAG, "loading ${model.name} on ${if (tpu != null) "TPU" else "CPU"}")
-            val backend = if (tpu != null) Backend.NPU(nativeLibraryDir = context.applicationInfo.nativeLibraryDir) else Backend.CPU()
-            val engine = EmbeddingEngine(EmbeddingEngineConfig(modelPath = model.path, backend = backend, cacheDir = context.cacheDir.path))
-            engine.initialize()
-            return SemanticSearch(engine, VectorIndex.open(vectors))
+            val index = VectorIndex.open(vectors)
+            fun open(model: File, backend: Backend) =
+                EmbeddingEngine(EmbeddingEngineConfig(modelPath = model.path, backend = backend, cacheDir = context.cacheDir.path))
+                    .also { it.initialize() }
+            val tpu = TPU_MODEL?.let { File(folder, it) }?.takeIf { it.exists() && !Tpu.refused }
+            if (tpu != null) {
+                val engine = runCatching { open(tpu, Backend.NPU(nativeLibraryDir = context.applicationInfo.nativeLibraryDir)) }.getOrNull()
+                if (engine != null && worksOn(engine, index.dims)) {
+                    Log.i(TAG, "loaded ${tpu.name} on the TPU")
+                    return SemanticSearch(engine, index)
+                }
+                engine?.close()
+                Tpu.refused = true
+                Log.w(TAG, "the TPU is not available to this app; using the CPU build")
+            }
+            val cpu = File(folder, CPU_MODEL).takeIf { it.exists() }
+                ?: return null.also { Log.w(TAG, "no CPU model in ${folder.path}: ${folder.list()?.toList()}") }
+            Log.i(TAG, "loading ${cpu.name} on the CPU")
+            return SemanticSearch(open(cpu, Backend.CPU()), index)
         }
+
+        /** A refused TPU fails here, or returns an empty (all-zero) vector instead of a unit-length one. */
+        private fun worksOn(engine: EmbeddingEngine, dims: Int): Boolean = runCatching {
+            val v = engine.computeEmbedding(listOf(InputData.Text("dictionary")),
+                                            EmbeddingOptions(normalize = true, insertSpecialTokens = null, outputSize = dims)).embedding
+            v.size == dims && v.all { it.isFinite() } && v.sumOf { (it * it).toDouble() } > 0.5
+        }.getOrDefault(false)
     }
 }

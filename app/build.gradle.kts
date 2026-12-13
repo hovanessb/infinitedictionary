@@ -46,6 +46,11 @@ android {
             }
         }
     }
+    packaging {
+        // Unpack native libraries at install: the Tensor TPU runtime looks for libLiteRtDispatch_GoogleTensor.so
+        // as a file in nativeLibraryDir, which stays empty when libraries are kept inside the APK.
+        jniLibs { useLegacyPackaging = true }
+    }
     buildFeatures {
         compose = true
     }
@@ -63,6 +68,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
     implementation(libs.litertlm.android)
+    implementation(libs.litert.npu.google.tensor)  // libLiteRtDispatch_GoogleTensor.so for Tensor G3 to G6
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)

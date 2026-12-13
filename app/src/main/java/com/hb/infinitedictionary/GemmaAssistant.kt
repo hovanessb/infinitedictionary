@@ -53,7 +53,9 @@ class GemmaAssistant private constructor(private val engine: Engine, val usesTpu
         /** The model this device would use, or null when none has been copied over. */
         fun modelFor(context: Context): File? {
             val folder = modelFolder(context)
-            val tpu = TPU_MODEL?.let { File(folder, it) }?.takeIf { it.exists() }
+            // Search by meaning tries the TPU first with a quick test; if this app may not use it, neither may Gemma.
+            SemanticSearch.get(context)
+            val tpu = TPU_MODEL?.let { File(folder, it) }?.takeIf { it.exists() && !Tpu.refused }
             return tpu ?: File(folder, CPU_MODEL).takeIf { it.exists() }
         }
 
@@ -67,10 +69,15 @@ class GemmaAssistant private constructor(private val engine: Engine, val usesTpu
         private fun load(context: Context): GemmaAssistant? {
             val model = modelFor(context) ?: return null
             val tpu = model.name == TPU_MODEL
-            val backend = if (tpu) Backend.NPU(nativeLibraryDir = context.applicationInfo.nativeLibraryDir) else Backend.CPU()
-            val engine = Engine(EngineConfig(modelPath = model.path, backend = backend, cacheDir = context.cacheDir.path))
-            engine.initialize()
-            return GemmaAssistant(engine, tpu)
+            fun open(file: File, backend: Backend) =
+                Engine(EngineConfig(modelPath = file.path, backend = backend, cacheDir = context.cacheDir.path)).also { it.initialize() }
+            if (tpu) {
+                runCatching { open(model, Backend.NPU(nativeLibraryDir = context.applicationInfo.nativeLibraryDir)) }
+                    .onSuccess { return GemmaAssistant(it, true) }
+                Tpu.refused = true
+            }
+            val cpu = File(modelFolder(context), CPU_MODEL).takeIf { it.exists() } ?: return null
+            return GemmaAssistant(open(cpu, Backend.CPU()), false)
         }
     }
 }
