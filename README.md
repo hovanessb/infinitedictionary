@@ -82,8 +82,10 @@ Pixel 10). `tools/install-on-device.sh` does all of the above for whichever phon
 ## Status
 
 - Tested on the Android 17 emulator: dictionary, search, tapped words and trail, idioms, reading log.
-- **Not yet tested:** the Gemma assistant with a model on a device, and the Tensor TPU path (target: Pixel 11 Pro,
-  Tensor G6). The bundled Google Tensor dispatch library is the same for G3 to G6.
+- Tested on a Pixel 11 Pro (Tensor G6, Android 17): search by meaning runs on the TPU. Android 17 only lets apps
+  that target it use the NPU if the manifest declares `android.hardware.npu`; the app does. If the TPU is
+  unavailable, both models fall back to their CPU builds.
+- **Not yet tested:** the Gemma assistant on a device (TPU or CPU).
 - Planned: search by meaning on the phone, using the EmbeddingGemma vectors already in the database.
 
 ## Tests

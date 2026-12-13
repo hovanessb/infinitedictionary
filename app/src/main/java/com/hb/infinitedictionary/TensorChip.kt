@@ -20,9 +20,9 @@ fun tensorChip(): String? = if (Build.VERSION.SDK_INT >= 31) tensorChipOf(Build.
 fun tpuModelName(base: String, chip: String) = "${base}_Google_Tensor_$chip.litertlm"
 
 /**
- * Whether this app may use the TPU. The phone's TPU service only serves apps on Google's EdgeTPU allowlist; for
- * others it refuses ("Current application should not be allowed to access EdgeTPU") or returns empty results.
- * Set by [SemanticSearch]'s first load, which tries a test embedding; both models then use their CPU builds.
+ * Whether the TPU works for this app. On Android 17, an app targeting API 37 is refused the NPU unless its manifest
+ * declares android.hardware.npu (ours does); a refused app gets errors or empty results. Set by [SemanticSearch]'s
+ * first load, which tries a test embedding; if it fails, both models use their CPU builds instead.
  */
 object Tpu {
     @Volatile var refused = false

@@ -7,6 +7,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
 
+    <!-- Android 17: apps targeting API 37 must declare the NPU (the Tensor TPU) or the system blocks them from it.
+         Not required, so phones without one can still install the app; they use the CPU models. -->
+    <uses-feature android:name="android.hardware.npu" android:required="false" />
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

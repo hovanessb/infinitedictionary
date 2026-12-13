@@ -79,7 +79,7 @@ push "$DATA/work/dictionary.vec" "$FILES/dictionary.vec"
 push "$DATA/models/$embed" "$FILES/$embed"
 if [ $with_gemma = 1 ]; then push "$DATA/models/$gemma" "$FILES/$gemma"; fi
 if [ -n "$chip" ]; then
-  # The TPU only serves apps on Google's EdgeTPU allowlist; otherwise the app falls back to these CPU builds.
+  # If the TPU refuses or fails, the app falls back to these CPU builds.
   push "$DATA/models/embeddinggemma-2-text-270m.litertlm" "$FILES/embeddinggemma-2-text-270m.litertlm"
   if [ $with_gemma = 1 ]; then push "$DATA/models/gemma-4-E2B-it.litertlm" "$FILES/gemma-4-E2B-it.litertlm"; fi
 fi
