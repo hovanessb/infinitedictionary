@@ -11,6 +11,8 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 
 /**
  * Gemma on the phone. The model files are copied to the app's private folder during development and
@@ -55,6 +57,30 @@ class GemmaAssistant private constructor(private val engine: Engine, val usesTpu
          * with preadv2, which shared storage (served through FUSE) does not support, so TPU builds of large models
          * must sit in internal storage; tools/install-on-device.sh puts them there.
          */
+        /**
+         * The TPU build of Gemma must be read from internal storage (see [findModel]). A release build cannot be
+         * given files there over USB, so the first start moves it in from the shared folder: about half a minute,
+         * once. Left where it is if there is not enough room; it then fails over to the CPU build.
+         */
+        private fun movedInside(context: Context, model: File): File {
+            val inside = File(context.noBackupFilesDir, model.name)
+            if (model == inside) return model
+            if (context.noBackupFilesDir.usableSpace < model.length() + 512L * 1024 * 1024) return model
+            val part = File(inside.path + ".part")
+            return runCatching {
+                FileInputStream(model).channel.use { from ->
+                    FileOutputStream(part).use { out ->
+                        var done = 0L
+                        while (done < from.size()) done += from.transferTo(done, from.size() - done, out.channel)
+                        out.fd.sync()
+                    }
+                }
+                check(part.length() == model.length() && part.renameTo(inside))
+                model.delete()
+                inside
+            }.getOrElse { part.delete(); model }
+        }
+
         fun findModel(context: Context, name: String): File? =
             listOf(context.noBackupFilesDir, modelFolder(context)).map { File(it, name) }.firstOrNull { it.exists() }
 
@@ -79,6 +105,7 @@ class GemmaAssistant private constructor(private val engine: Engine, val usesTpu
             fun open(file: File, backend: Backend) =
                 Engine(EngineConfig(modelPath = file.path, backend = backend, cacheDir = context.cacheDir.path)).also { it.initialize() }
             if (tpu) {
+                val model = movedInside(context, model)
                 runCatching { open(model, Backend.NPU(nativeLibraryDir = context.applicationInfo.nativeLibraryDir)) }
                     .onSuccess { return GemmaAssistant(it, true) }
                 Tpu.refused = true
