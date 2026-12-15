@@ -195,7 +195,7 @@ private fun StatusLine(state: State) {
     val text = when (state) {
         State.Loading -> stringResource(R.string.assistant_loading)
         State.Thinking -> stringResource(R.string.assistant_thinking)
-        State.NoModel -> stringResource(R.string.assistant_no_model, GemmaAssistant.CPU_MODEL, GemmaAssistant.TPU_MODEL)
+        State.NoModel -> stringResource(R.string.assistant_no_model, GemmaAssistant.TPU_MODEL ?: GemmaAssistant.CPU_MODEL)
         State.Ready -> return
     }
     Text(text, Modifier.padding(22.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -11,6 +11,8 @@ composeBom = "2026.08.00"
 activityCompose = "1.12.4"
 litertlm = "0.19.1"
 desugarJdkLibs = "2.1.5"
+# Google Tensor TPU runtime; 2.4.0+ has the versioned dispatch ABI that LiteRT-LM 0.19.1 asks for.
+litertNpuGoogleTensor = "2.4.2"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -23,6 +25,7 @@ androidx-activity-compose = { group = "androidx.activity", name = "activity-comp
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "desugarJdkLibs" }
+litert-npu-google-tensor = { group = "com.google.ai.edge.litert", name = "litert-npu-runtime-google-tensor", version.ref = "litertNpuGoogleTensor" }
 litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
 
 [plugins]

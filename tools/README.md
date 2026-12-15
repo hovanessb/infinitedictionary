@@ -9,7 +9,7 @@ tools/build.sh                  # everything; Ctrl+C is safe, run again to conti
 tools/build.sh --hours 8        # stop the long stages after 8 hours
 tools/build.sh --test           # small end-to-end run in ~/android-dev/work/test
 tools/build.sh --download-only  # only fetch and verify inputs
-tools/build.sh --phone-models   # also fetch the Tensor G5 models used on a Pixel 10
+tools/build.sh --phone-models   # also fetch the Tensor G6 models used on a Pixel 11 (=G5: Pixel 10; =all)
 tools/build.sh --stage assemble # rewrite the final database from whatever is done so far
 tools/build.sh --redo merge     # redo a stage and everything after it
 ```

@@ -71,6 +71,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.litertlm.android)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
+    // No Tensor TPU runtime here: GEMMA_FEATURES is false on this branch.
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
