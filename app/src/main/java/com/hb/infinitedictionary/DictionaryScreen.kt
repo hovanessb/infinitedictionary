@@ -176,7 +176,8 @@ fun DictionaryScreen() {
                 query.isBlank() -> HomeScreen(dictionary.wordCount, log, level, onLevel = {
                     level = it
                     Level.save(context, it)
-                }, onOpen = { trail = trail.start(it) }) { assistant = it }
+                }, onOpen = { trail = trail.start(it) }, onAssist = { assistant = it }, encyclopedia = encyclopedia,
+                    onArticle = { articles = articles + it })
                 shown != null -> ResultsScreen(query, shown, onAssist = { assistant = it }, onArticle = { articles = articles + it }) {
                     trail = trail.start(it)
                     putKeyboardAway() // so the whole entry shows

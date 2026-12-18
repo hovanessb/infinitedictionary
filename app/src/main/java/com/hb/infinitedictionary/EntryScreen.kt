@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -92,16 +93,31 @@ fun EntryScreen(full: Entry, trail: Trail, actions: EntryActions) {
                 entry.ipa?.let {
                     Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (GEMMA_FEATURES) Button(
-                    onClick = { actions.onAsk(entry.word) },
-                    modifier = Modifier.padding(top = 12.dp).heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(6.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.onBackground,
-                        contentColor = MaterialTheme.colorScheme.background,
-                    ),
+                val article = actions.article
+                if (GEMMA_FEATURES || article != null) FlowRow(
+                    Modifier.padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(stringResource(R.string.ask_about_word), style = MaterialTheme.typography.bodyLarge)
+                    if (GEMMA_FEATURES) Button(
+                        onClick = { actions.onAsk(entry.word) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.onBackground,
+                            contentColor = MaterialTheme.colorScheme.background,
+                        ),
+                    ) {
+                        Text(stringResource(R.string.ask_about_word), style = MaterialTheme.typography.bodyLarge)
+                    }
+                    // The word's encyclopedia article, when there is one.
+                    if (article != null) OutlinedButton(
+                        onClick = { actions.onArticle(article.id) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(6.dp),
+                    ) {
+                        Text(stringResource(R.string.article), style = MaterialTheme.typography.bodyLarge)
+                    }
                 }
             }
             Shelf(entry.word, entry.byPartOfSpeech(), actions, wording = showAll || !actions.level.simple)
@@ -123,7 +139,6 @@ fun EntryScreen(full: Entry, trail: Trail, actions: EntryActions) {
             // The etymology always follows every definition.
             Origins(entry.word, entry.orderedEtymologies(), actions)
             if (entry.phrases.isNotEmpty()) Phrases(entry.phrases, actions.onWord)
-            actions.article?.let { EncyclopediaCard(it, actions.onArticle) }
             Text(
                 stringResource(R.string.plain_notice),
                 Modifier.padding(start = 22.dp, end = 22.dp, bottom = 24.dp),
@@ -409,26 +424,3 @@ private fun UsageNotes(notes: List<String>, onWord: (String) -> Unit) {
     }
 }
 
-/** After everything from the dictionary: the encyclopedia's article on the word, opening with its first lines. */
-@Composable
-private fun EncyclopediaCard(article: ArticleSummary, onArticle: (Long) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 24.dp)) {
-        Text(
-            stringResource(R.string.encyclopedia),
-            Modifier.padding(bottom = 6.dp).semantics { heading() },
-            style = MaterialTheme.typography.headlineMedium,
-            color = colors.onBackground,
-        )
-        Text(article.title, style = MaterialTheme.typography.titleLarge, color = colors.onBackground)
-        if (article.lead.isNotEmpty()) {
-            Text(article.lead, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge,
-                 color = colors.onBackground, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        }
-        OutlinedButton(
-            onClick = { onArticle(article.id) },
-            modifier = Modifier.padding(top = 10.dp).heightIn(min = 44.dp),
-            shape = RoundedCornerShape(6.dp),
-        ) { Text(stringResource(R.string.read_article), style = MaterialTheme.typography.bodyMedium) }
-    }
-}

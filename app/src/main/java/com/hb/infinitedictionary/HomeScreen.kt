@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -58,6 +59,8 @@ private val shelfOrder = listOf("noun", "verb", "adjective", "adverb", "pronoun"
 fun HomeScreen(
     wordCount: Long, log: ReadingLog, level: Level, onLevel: (Level) -> Unit, onOpen: (String) -> Unit,
     onAssist: (AssistantRequest) -> Unit,
+    encyclopedia: Encyclopedia? = null,
+    onArticle: (Long) -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -81,6 +84,7 @@ fun HomeScreen(
             style = type.bodyLarge,
             color = colors.onSurfaceVariant,
         )
+        if (encyclopedia != null) ArticleSearch(encyclopedia, onArticle)
         LevelPicker(level, onLevel)
         if (GEMMA_FEATURES) AskGemma(onAssist)
         ReadingCounts(log, onOpen)
@@ -289,4 +293,46 @@ private fun AskGemma(onAssist: (AssistantRequest) -> Unit) {
         },
         dismissButton = { TextButton(onClick = { asking = null }) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** Search the encyclopedia by subject; results open the article. */
+@Composable
+private fun ArticleSearch(encyclopedia: Encyclopedia, onArticle: (Long) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    var text by rememberSaveable { mutableStateOf("") }
+    var found by remember { mutableStateOf(emptyList<ArticleSummary>()) }
+    LaunchedEffect(text) {
+        if (text.isBlank()) { found = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(150) // wait for a pause in typing
+        found = withContext(Dispatchers.IO) { runCatching { encyclopedia.search(text, 10) }.getOrDefault(emptyList()) }
+    }
+    Column(Modifier.padding(top = 24.dp)) {
+        Text(stringResource(R.string.search_articles), style = type.headlineMedium, color = colors.onBackground)
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            placeholder = { Text(stringResource(R.string.search_articles_hint)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+            shape = RoundedCornerShape(6.dp),
+        )
+        if (text.isNotBlank() && found.isEmpty()) {
+            Text(stringResource(R.string.no_results), Modifier.padding(top = 8.dp), style = type.bodyMedium, color = colors.onSurfaceVariant)
+        }
+        found.forEach { article ->
+            Column(
+                Modifier.fillMaxWidth()
+                    .clickable { onArticle(article.id) }
+                    .padding(vertical = 10.dp),
+            ) {
+                Text(article.title, style = type.titleLarge, color = colors.onBackground)
+                if (article.lead.isNotEmpty()) {
+                    Text(article.lead, style = type.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2,
+                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }
