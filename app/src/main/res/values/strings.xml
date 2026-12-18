@@ -3,7 +3,7 @@
     <string name="search_label">Search a word or definition</string>
     <string name="no_results">No words found</string>
     <string name="in_definitions">Found in definitions</string>
-    <string name="credits">Sources and licenses: Wiktionary, Open English WordNet, Princeton WordNet, Webster’s 1913, MAGPIE</string>
+    <string name="credits">Sources and licenses: Wiktionary, Open English WordNet, Princeton WordNet, Webster’s 1913, MAGPIE, Wikipedia</string>
     <string name="home_title">Infinite\nDictionary</string>
     <string name="home_note">%1$s English words, their parts of speech and where they come from. Everything stays on this device.</string>
     <string name="etymology">Etymology</string>
@@ -59,6 +59,10 @@
     <string name="explain_hint">Type or paste a sentence</string>
     <string name="find_hint">Describe the word, e.g. “a word for being stubborn”</string>
     <string name="close_in_meaning">Close in meaning</string>
+    <string name="in_encyclopedia">In the encyclopedia</string>
+    <string name="encyclopedia">Encyclopedia</string>
+    <string name="read_article">Read the article</string>
+    <string name="encyclopedia_attribution">From Wikipedia (%1$s), by its contributors, under CC BY-SA 4.0. A selection, shortened for offline reading.</string>
     <string name="level_title">Reading level</string>
     <string name="level_kids">Kids</string>
     <string name="level_high_school">High school</string>

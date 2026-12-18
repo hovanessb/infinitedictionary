@@ -69,6 +69,9 @@ class EntryActions(
     val onMark: (Mark, String, Boolean) -> Unit,
     val onAsk: (String) -> Unit,
     val level: Level = Level.COLLEGE,
+    /** The encyclopedia article for this word, if there is one. */
+    val article: ArticleSummary? = null,
+    val onArticle: (Long) -> Unit = {},
 )
 
 @Composable
@@ -120,6 +123,7 @@ fun EntryScreen(full: Entry, trail: Trail, actions: EntryActions) {
             // The etymology always follows every definition.
             Origins(entry.word, entry.orderedEtymologies(), actions)
             if (entry.phrases.isNotEmpty()) Phrases(entry.phrases, actions.onWord)
+            actions.article?.let { EncyclopediaCard(it, actions.onArticle) }
             Text(
                 stringResource(R.string.plain_notice),
                 Modifier.padding(start = 22.dp, end = 22.dp, bottom = 24.dp),
@@ -402,5 +406,29 @@ private fun UsageNotes(notes: List<String>, onWord: (String) -> Unit) {
         notes.forEach { LinkedText(it, MaterialTheme.typography.bodyLarge, colors.onBackground, onWord, Modifier.padding(vertical = 4.dp)) }
         Text(stringResource(R.string.usage_source), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall,
              color = colors.onSurfaceVariant)
+    }
+}
+
+/** After everything from the dictionary: the encyclopedia's article on the word, opening with its first lines. */
+@Composable
+private fun EncyclopediaCard(article: ArticleSummary, onArticle: (Long) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 24.dp)) {
+        Text(
+            stringResource(R.string.encyclopedia),
+            Modifier.padding(bottom = 6.dp).semantics { heading() },
+            style = MaterialTheme.typography.headlineMedium,
+            color = colors.onBackground,
+        )
+        Text(article.title, style = MaterialTheme.typography.titleLarge, color = colors.onBackground)
+        if (article.lead.isNotEmpty()) {
+            Text(article.lead, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge,
+                 color = colors.onBackground, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        OutlinedButton(
+            onClick = { onArticle(article.id) },
+            modifier = Modifier.padding(top = 10.dp).heightIn(min = 44.dp),
+            shape = RoundedCornerShape(6.dp),
+        ) { Text(stringResource(R.string.read_article), style = MaterialTheme.typography.bodyMedium) }
     }
 }

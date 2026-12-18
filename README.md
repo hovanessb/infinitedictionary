@@ -35,6 +35,11 @@ On a Pixel 11 (or Pixel 10), Gemma runs on the phone's TPU to explain words and 
   never writes word histories. Conversations are kept in memory only.
 - **About 650,000 words and 970,000 meanings,** including function words, idioms, phrases and proverbs, from
   Wiktionary and Open English WordNet with duplicate meanings merged.
+- **Encyclopedia (optional).** With `encyclopedia.db` installed, entries end with the word's encyclopedia
+  article, search also lists articles by subject, and articles open in the app with their pictures and links
+  between them. Built on the laptop from a Wikipedia ZIM file (Kiwix) by `tools/build-encyclopedia.sh`, offline,
+  in a few hours: any article mentioning an excluded subject anywhere on the page is dropped whole, with links,
+  redirects and images that only it used, and a final pass checks everything kept.
 - **Fully offline.** The app has no network permission and turns off cloud backup and device-to-device transfer.
 - **Subject exclusion.** Terms in `tools/excluded_terms.txt` are removed from every source at build time, checked
   by tests, and declined by the assistant.
@@ -76,6 +81,7 @@ app, so copy them to the app's folder (uninstalling the app deletes them):
 adb push ~/android-dev/work/dictionary.db /sdcard/Android/data/com.hb.infinitedictionary/files/dictionary.db
 
 adb push ~/android-dev/work/dictionary.vec /sdcard/Android/data/com.hb.infinitedictionary/files/dictionary.vec
+adb push ~/android-dev/work/encyclopedia.db /sdcard/Android/data/com.hb.infinitedictionary/files/   # optional
 
 # Pixel 11 (Tensor G6): runs on the TPU. On a Pixel 10 (Tensor G5), the same with _G5.
 adb push ~/android-dev/models/gemma-4-E2B-it_Google_Tensor_G6.litertlm /sdcard/Android/data/com.hb.infinitedictionary/files/
@@ -116,6 +122,7 @@ Pixel 10). `tools/install-on-device.sh` does all of the above for whichever phon
 ```
 ./gradlew :app:testDebugUnitTest                      # includes a scan of every bundled file for excluded terms
 python3 -B tools/test_exclusions.py
+~/android-dev/venv/bin/python -B tools/test_encyclopedia.py
 python3 -B tools/test_webster.py
 python3 -B tools/test_brewer.py
 ~/android-dev/venv/bin/python -B tools/test_build.py

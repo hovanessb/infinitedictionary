@@ -71,10 +71,16 @@ fun DictionaryScreen() {
     var results by remember { mutableStateOf<SearchResults?>(null) }
     var entry by remember { mutableStateOf<Entry?>(null) }
     var assistant by remember { mutableStateOf<AssistantRequest?>(null) }
+    var encyclopedia by remember { mutableStateOf<Encyclopedia?>(null) }
+    var wordArticle by remember { mutableStateOf<ArticleSummary?>(null) }
+    // Articles opened, newest last; Back returns through them.
+    var articles by rememberSaveable { mutableStateOf(listOf<Long>()) }
+    var article by remember { mutableStateOf<Article?>(null) }
 
     LaunchedEffect(Unit) {
         loaded = withContext(Dispatchers.IO) {
             try {
+                encyclopedia = Encyclopedia.get(context)
                 Dictionary.get(context)?.let { Loaded.Ready(it) } ?: Loaded.Missing
             } catch (_: DamagedDictionary) {
                 Loaded.Damaged
@@ -87,7 +93,10 @@ fun DictionaryScreen() {
         if (dictionary == null) return@LaunchedEffect
         if (query.isNotBlank()) delay(120) // wait for a pause in typing
         val found = withContext(Dispatchers.IO) { dictionary.search(query) }
-        results = found.takeIf { query.isNotBlank() }
+        val withArticles = encyclopedia?.takeIf { query.isNotBlank() }?.let { e ->
+            found.copy(articles = withContext(Dispatchers.IO) { runCatching { e.search(query) }.getOrDefault(emptyList()) })
+        } ?: found
+        results = withArticles.takeIf { query.isNotBlank() }
         // Several words read as a description: also look for meanings close to it, once the user pauses.
         if (query.trim().split(Regex("\\s+")).size >= 2) {
             val close = withContext(Dispatchers.IO) {
@@ -95,7 +104,7 @@ fun DictionaryScreen() {
                     SemanticSearch.get(context)?.search(query, 15)?.map { it.first }?.let(dictionary::summariesOf)
                 }.getOrNull().orEmpty()
             }
-            if (close.isNotEmpty()) results = found.copy(close = close.distinctBy { it.word + it.gloss })
+            if (close.isNotEmpty()) results = withArticles.copy(close = close.distinctBy { it.word + it.gloss })
         }
     }
     // Opening a word, however it was reached (results, a tapped word, a breadcrumb, a count), puts the keyboard away.
@@ -116,9 +125,16 @@ fun DictionaryScreen() {
         entry = if (dictionary == null) null else selected?.let {
             withContext(Dispatchers.IO) { dictionary.lookup(it)?.also { found -> log.wordLookedUp(found.word) } }
         }
+        wordArticle = entry?.let { e -> encyclopedia?.let { withContext(Dispatchers.IO) { runCatching { it.forWord(e.word) }.getOrNull() } } }
     }
-    BackHandler(enabled = assistant != null || selected != null || query.isNotEmpty()) {
+    LaunchedEffect(articles.lastOrNull(), encyclopedia) {
+        val id = articles.lastOrNull()
+        article = if (id == null) null else encyclopedia?.let { withContext(Dispatchers.IO) { runCatching { it.article(id) }.getOrNull() } }
+        if (id != null) putKeyboardAway()
+    }
+    BackHandler(enabled = articles.isNotEmpty() || assistant != null || selected != null || query.isNotEmpty()) {
         when {
+            articles.isNotEmpty() -> articles = articles.dropLast(1)
             assistant != null -> assistant = null
             selected != null -> trail = trail.back()
             else -> query = ""
@@ -137,6 +153,8 @@ fun DictionaryScreen() {
         onMark = { kind, key, on -> scope.launch(Dispatchers.IO) { log.mark(kind, key, on) } },
         onAsk = { assistant = AssistantRequest.AboutWord(it) },
         level = level,
+        article = wordArticle,
+        onArticle = { articles = articles + it },
     )
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -147,6 +165,9 @@ fun DictionaryScreen() {
                 loaded == Loaded.Missing -> MissingDictionary(R.string.dictionary_missing)
                 loaded == Loaded.Damaged -> MissingDictionary(R.string.dictionary_damaged)
                 dictionary == null -> Unit
+                articles.isNotEmpty() -> article?.let { a ->
+                    encyclopedia?.let { e -> ArticleScreen(a, e) { articles = articles + it } }
+                }
                 assistant != null -> AssistantScreen(assistant!!, dictionary) { word ->
                     assistant = null
                     trail = trail.start(word)
@@ -156,7 +177,7 @@ fun DictionaryScreen() {
                     level = it
                     Level.save(context, it)
                 }, onOpen = { trail = trail.start(it) }) { assistant = it }
-                shown != null -> ResultsScreen(query, shown, onAssist = { assistant = it }) {
+                shown != null -> ResultsScreen(query, shown, onAssist = { assistant = it }, onArticle = { articles = articles + it }) {
                     trail = trail.start(it)
                     putKeyboardAway() // so the whole entry shows
                 }
@@ -167,6 +188,7 @@ fun DictionaryScreen() {
                 query = it
                 trail = Trail()
                 assistant = null
+                articles = emptyList()
             }
         }
     }
