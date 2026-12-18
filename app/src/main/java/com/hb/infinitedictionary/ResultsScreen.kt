@@ -24,7 +24,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun ResultsScreen(query: String, results: SearchResults, onAssist: (AssistantRequest) -> Unit, onOpen: (String) -> Unit) {
+fun ResultsScreen(
+    query: String, results: SearchResults, onAssist: (AssistantRequest) -> Unit, onArticle: (Long) -> Unit = {},
+    onOpen: (String) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val manyWords = GEMMA_FEATURES && query.trim().split(Regex("\\s+")).size >= 3
@@ -52,10 +55,21 @@ fun ResultsScreen(query: String, results: SearchResults, onAssist: (AssistantReq
             }
             items(results.close, key = { "c" + it.word + it.gloss.hashCode() }) { ResultRow(it, onOpen) }
         }
-        if (results.words.isEmpty() && results.meanings.isEmpty() && results.close.isEmpty()) {
+        if (results.words.isEmpty() && results.meanings.isEmpty() && results.close.isEmpty() && results.articles.isEmpty()) {
             item { Text(stringResource(R.string.no_results), Modifier.padding(22.dp), style = type.bodyLarge, color = colors.onBackground) }
         }
         items(results.words, key = { "w" + it.word }) { ResultRow(it, onOpen) }
+        if (results.articles.isNotEmpty()) {
+            item {
+                Text(
+                    stringResource(R.string.in_encyclopedia),
+                    Modifier.padding(start = 22.dp, top = 24.dp, bottom = 4.dp),
+                    style = type.headlineMedium,
+                    color = colors.onBackground,
+                )
+            }
+            items(results.articles, key = { "a" + it.id }) { ArticleRow(it, onArticle) }
+        }
         if (results.meanings.isNotEmpty()) {
             item {
                 Text(
@@ -89,6 +103,18 @@ private fun ResultRow(word: WordSummary, onOpen: (String) -> Unit) {
             word.partsOfSpeech.take(6).forEach { pos ->
                 Box(Modifier.width(8.dp).height(48.dp).background(clothFor(pos), RoundedCornerShape(2.dp)))
             }
+        }
+    }
+}
+
+@Composable
+fun ArticleRow(article: ArticleSummary, onArticle: (Long) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    Column(Modifier.fillMaxWidth().clickable { onArticle(article.id) }.padding(horizontal = 22.dp, vertical = 10.dp)) {
+        Text(article.title, style = type.titleLarge, color = colors.onBackground)
+        article.lead.takeIf { it.isNotEmpty() }?.let {
+            Text(it, style = type.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

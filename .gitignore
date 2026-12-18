@@ -58,3 +58,7 @@ tools/websters*.txt
 tools/*.epub
 tools/pg6[0-9][0-9].txt
 tools/*.html
+
+# Encyclopedia sources and outputs are large data; they live in ~/android-dev/work
+*.zim
+encyclopedia.db*

@@ -48,6 +48,9 @@ PHONE_MODELS_G6=(
 WHEELS=(
   "litert-lm-api|0.19.2|litert_lm_api-0.19.2-py3-none-manylinux_2_27_x86_64.whl|e1f470487b9cac4870dc31c372921e8009ec62ca844b1d5ca55963330231791d"
   "tqdm|4.70.1|tqdm-4.70.1-py3-none-any.whl|c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73"
+  # For tools/build_encyclopedia.py (Wikipedia ZIM -> encyclopedia.db)
+  "libzim|4.1.0|libzim-4.1.0-cp311-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl|cd26c60e90a2d7f619a6db98e89892d1f429cdbb80d47a4318a659b1d985db1f"
+  "lxml|6.2.1|lxml-6.2.1-cp311-cp311-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl|e00bf11565ee75e55d552e80bb59b9691bdaa91f7b9bf8d5bec2c41910c286bc"
 )
 
 # ------------------------------------------------------------------ helpers

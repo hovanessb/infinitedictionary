@@ -39,6 +39,7 @@ data class SearchResults(
     val words: List<WordSummary> = emptyList(),
     val meanings: List<WordSummary> = emptyList(),
     val close: List<WordSummary> = emptyList(),
+    val articles: List<ArticleSummary> = emptyList(),
 )
 
 /** The part of speech with the most meanings comes first; meanings keep the dictionary's order. */

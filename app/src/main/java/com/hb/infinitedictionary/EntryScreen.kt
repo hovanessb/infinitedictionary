@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -69,6 +70,9 @@ class EntryActions(
     val onMark: (Mark, String, Boolean) -> Unit,
     val onAsk: (String) -> Unit,
     val level: Level = Level.COLLEGE,
+    /** The encyclopedia article for this word, if there is one. */
+    val article: ArticleSummary? = null,
+    val onArticle: (Long) -> Unit = {},
 )
 
 @Composable
@@ -89,16 +93,31 @@ fun EntryScreen(full: Entry, trail: Trail, actions: EntryActions) {
                 entry.ipa?.let {
                     Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (GEMMA_FEATURES) Button(
-                    onClick = { actions.onAsk(entry.word) },
-                    modifier = Modifier.padding(top = 12.dp).heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(6.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.onBackground,
-                        contentColor = MaterialTheme.colorScheme.background,
-                    ),
+                val article = actions.article
+                if (GEMMA_FEATURES || article != null) FlowRow(
+                    Modifier.padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(stringResource(R.string.ask_about_word), style = MaterialTheme.typography.bodyLarge)
+                    if (GEMMA_FEATURES) Button(
+                        onClick = { actions.onAsk(entry.word) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.onBackground,
+                            contentColor = MaterialTheme.colorScheme.background,
+                        ),
+                    ) {
+                        Text(stringResource(R.string.ask_about_word), style = MaterialTheme.typography.bodyLarge)
+                    }
+                    // The word's encyclopedia article, when there is one.
+                    if (article != null) OutlinedButton(
+                        onClick = { actions.onArticle(article.id) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(6.dp),
+                    ) {
+                        Text(stringResource(R.string.article), style = MaterialTheme.typography.bodyLarge)
+                    }
                 }
             }
             Shelf(entry.word, entry.byPartOfSpeech(), actions, wording = showAll || !actions.level.simple)
@@ -404,3 +423,4 @@ private fun UsageNotes(notes: List<String>, onWord: (String) -> Unit) {
              color = colors.onSurfaceVariant)
     }
 }
+

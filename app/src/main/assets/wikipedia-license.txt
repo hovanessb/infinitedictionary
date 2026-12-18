@@ -1,0 +1,7 @@
+Encyclopedia articles and images
+
+Articles: Wikipedia, the free encyclopedia (en.wikipedia.org), by its contributors, packaged for offline use by
+Kiwix (openZIM). Text is available under the Creative Commons Attribution-ShareAlike 4.0 License
+(https://creativecommons.org/licenses/by-sa/4.0/). Images carry their own licenses, listed on each image's page on
+Wikimedia Commons. The articles shown here are a selection and have been shortened for offline reading (some
+articles, links and page elements are left out); see the original articles for the full text and history.
