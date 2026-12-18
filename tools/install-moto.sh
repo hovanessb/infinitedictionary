@@ -8,7 +8,7 @@
 # Each step is skipped when already done, so it is safe to run again after an interruption (e.g. a USB drop).
 #
 # Steps:
-#   1. build the Android 7 app (release-signed) in a separate folder, ~/android-dev/lite-build, so your own
+#   1. build the Android 7 app as a production build (checked: production key, not debuggable) in a separate folder, ~/android-dev/lite-build, so your own
 #      checkout is never switched to another branch                                  (2-4 minutes)
 #   2. make encyclopedia-text.db from encyclopedia.db: every article, pictures taken out, checked again for the
 #      excluded subject                                                             (10-20 minutes, once)
@@ -23,6 +23,8 @@ PY="$DATA/venv/bin/python"
 WORK="$DATA/work"
 BUILD="$DATA/lite-build"
 APP=com.hb.infinitedictionary
+# SHA-256 of the production signing certificate (~/android-dev/keys); public, safe to publish.
+RELEASE_CERT=1501364b32f0477c7dd19640ad63398d9709f09b9798754fe0693bc77077b259
 PHONE_DIR="/sdcard/Android/data/$APP/files"
 
 say() { printf '\n== %s\n' "$*"; }
@@ -55,7 +57,17 @@ cp -n "$REPO/local.properties" "$BUILD/" 2>/dev/null || true
 (cd "$BUILD" && ./gradlew --offline -q :app:assembleRelease) || die "the build failed (see above)"
 APK="$BUILD/app/build/outputs/apk/release/app-release.apk"
 [ -f "$APK" ] || die "no APK at $APK"
-echo "  built: $(du -h "$APK" | cut -f1)"
+# A production build: signed with the release key, not debuggable.
+check_production() {
+  local apk=$1 tools cert
+  tools=$(ls -d "$SDK"/build-tools/*/ | sort -V | tail -1)
+  "$tools/apksigner" verify "$apk" >/dev/null 2>&1 || die "the app is not signed (are the release keys in $DATA/keys?)"
+  cert=$("$tools/apksigner" verify --print-certs "$apk" 2>/dev/null | awk '/Signer #1 certificate SHA-256 digest/ { print $NF }')
+  [ "$cert" = "$RELEASE_CERT" ] || die "the app is signed with another key ($cert), not the production key"
+  ! "$tools/aapt2" dump badging "$apk" | grep -q application-debuggable || die "the app is a debug build"
+}
+check_production "$APK"
+echo "  production build: signed with the release key, not debuggable, $(du -h "$APK" | cut -f1)"
 
 # ------------------------------------------------------------------ 2. text-only encyclopedia
 say "2/3 Encyclopedia without pictures"
